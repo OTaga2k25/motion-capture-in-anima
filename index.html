@@ -38,6 +38,10 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
 </style>
 <header>
   <h1>Anime mirror 3D</h1>
+  <div class="chips" role="group" aria-label="Character">
+    <button id="ch-g" class="on">Girl</button>
+    <button id="ch-b">Boy</button>
+  </div>
   <div class="chips" role="group" aria-label="Background">
     <button id="bg-g" class="on">Pink room</button>
     <button id="bg-b">Blue room</button>
@@ -164,6 +168,7 @@ let Pl='<path d="M340 208q-6 30 4 70M352 208q4 40-6 90" stroke="#4b8f4a" stroke-
 $('#plant').innerHTML=Pl;
 const setBg=c=>{$('#stage').dataset.c=c;document.body.classList.toggle('b',c=='b');['g','b','gs'].forEach(k=>$('#bg-'+k).classList.toggle('on',k==c));try{localStorage.setItem('am3-bg',c)}catch(e){}};
 ['g','b','gs'].forEach(k=>$('#bg-'+k).onclick=()=>setBg(k));
+window.setBg=setBg;
 try{const c=localStorage.getItem('am3-bg');if(c)setBg(c)}catch(e){}
 setTimeout(()=>{if($('#load').textContent=='Loading 3D engine…')$('#load').textContent='The 3D engine did not load. Check your internet connection, then reload. It does not run inside the chat preview.'},20000);
 }
@@ -182,6 +187,9 @@ import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
 const $ = s => document.querySelector(s);
 const SAMPLE = 'https://cdn.jsdelivr.net/gh/pixiv/three-vrm@52e006029a3180f004a3fcbcdbfe2cb8ee193d89/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm';
+// boy: hinzka's free VRoid male base with all 52 face shapes (perfect sync), loaded from the author's own repository
+const MALE = 'https://raw.githubusercontent.com/hinzka/52blendshapes-for-VRoid-face/756f5abab7d2295ad5b5dbc2cd86972c388c48d2/VRoid_V110_Male_v1.1.3.vrm';
+const CHARS = { g: { url: SAMPLE, label: 'girl avatar' }, b: { url: MALE, label: 'boy avatar (22 MB, first time only)' } };
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODELS = 'https://storage.googleapis.com/mediapipe-models/';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -708,9 +716,20 @@ function loop() {
   }
   renderer.render(scene, view.flat ? oc : pc);
 }
+function pickChar(c, first) {
+  if (!CHARS[c]) c = 'g';
+  $('#ch-g').classList.toggle('on', c === 'g'); $('#ch-b').classList.toggle('on', c === 'b');
+  try { localStorage.setItem('am3-ch', c); } catch (e) { }
+  if (!first && $('#stage').dataset.c !== 'gs') window.setBg?.(c);
+  loadVRM(CHARS[c].url, CHARS[c].label);
+}
+$('#ch-g').onclick = () => pickChar('g');
+$('#ch-b').onclick = () => pickChar('b');
 frame();
 loop();
-loadVRM(SAMPLE, 'sample avatar');
+let startChar = 'g';
+try { startChar = localStorage.getItem('am3-ch') || 'g'; } catch (e) { }
+pickChar(startChar, true);
 
 </script>
 </body>
