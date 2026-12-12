@@ -284,7 +284,7 @@ async function loadVRM(url, label) {
     placeBody();
     const m = vrm.meta || {};
     const who = m.authors ? m.authors.join(', ') : (m.author || 'unknown');
-    $('#meta').textContent = `Avatar: ${m.name || m.title || label} by ${who}. ` +
+    $('#meta').textContent = `Avatar: ${m.name || m.title || label} by ${who.replace(/\.$/, '')}. ` +
       (arkit.length >= 20 ? `Perfect sync face: ${arkit.length} expression shapes driven directly.` : 'Standard VRM expressions (load a perfect-sync model for full 52-shape faces).');
     loading('');
   } catch (e) {
@@ -953,9 +953,9 @@ async function start(fn, kind) {
     await fn();
     await loadTrackers();
     base = null; baseQ = null; calib = 0; poseBase = null; poseCalib = 0; mode = kind;
-    say(kind === 'cam'
-      ? 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.'
-      : 'Tracking the person in your video.');
+    say(kind !== 'cam' ? 'Tracking the person in your video.'
+      : scn === 'full' ? 'Tracking you now. Stand back so you show from head to feet, with the room lit.'
+      : 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.');
     $('#cam').textContent = kind === 'cam' ? 'Camera on' : 'Start camera';
   } catch (e) {
     loading('');
