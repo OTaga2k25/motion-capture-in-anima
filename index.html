@@ -363,8 +363,8 @@ function drive(t) {
   for (const n in T) P[n] += (T[n] - P[n]) * k;
   const breath = Math.sin(t * 1.7) * 0.018;
   rot('hips', 0, P.bodyYaw * 0.3, 0, 0.4);
-  rot('spine', 0.02, P.bodyYaw * 0.3 + P.yaw * 0.08, -P.lean * 0.18 + P.bodyRoll * 0.4, 0.4);
-  rot('chest', breath, P.bodyYaw * 0.3 + P.yaw * 0.08, P.bodyRoll * 0.3, 0.4);
+  rot('spine', 0.02, P.bodyYaw * 0.3 + P.yaw * 0.08, -P.lean * 0.12 + P.bodyRoll * 0.3, 0.4);
+  rot('chest', breath, P.bodyYaw * 0.3 + P.yaw * 0.08, P.bodyRoll * 0.25, 0.4);
   rot('upperChest', breath * 0.5, 0, 0, 0.4);
   rot('neck', P.pitch * 0.35, P.yaw * 0.35, P.roll * 0.35, 0.6);
   rot('head', P.pitch * 0.6, P.yaw * 0.55, P.roll * 0.6, 0.6);
@@ -436,7 +436,7 @@ function setPreset(o) {
 
 // ---------- MediaPipe tracking ----------
 let faceL = null, poseL = null, handL = null, lastT = -1, n = 0;
-let base = null, calib = 0, rawHead = null, pose2D = null;
+let base = null, calib = 0, rawHead = null, pose2D = null, poseBase = null, poseCalib = 0;
 async function loadTrackers() {
   if (faceL) return;
   loading('Loading face and body trackers…');
@@ -481,15 +481,14 @@ function onFace(r) {
     _m.fromArray(r.facialTransformationMatrixes[0].data);
     _fq.setFromRotationMatrix(_m);
     _fe.setFromQuaternion(_fq, 'YXZ');
-    rawHead = { pitch: _fe.x, yaw: _fe.y, roll: _fe.z };
+    rawHead = { pitch: _fe.x, yaw: _fe.y, roll: _fe.z, nx: r.faceLandmarks[0][1].x };
     if (!base) base = { ...rawHead };
     if (calib < 20) { for (const k in base) base[k] = base[k] * 0.85 + rawHead[k] * 0.15; calib++; }
     T.pitch = clamp(rawHead.pitch - base.pitch, -0.8, 0.8);
     T.yaw = clamp(M * (rawHead.yaw - base.yaw), -1, 1);
-    T.roll = clamp(M * (rawHead.roll - base.roll), -0.6, 0.6);
+    T.roll = clamp(M * (rawHead.roll - base.roll), -0.45, 0.45);
+    T.lean = clamp((opt.mirror ? -1 : 1) * (rawHead.nx - base.nx) * 2.5, -1, 1);
   }
-  const nose = r.faceLandmarks[0][1];
-  T.lean = clamp((opt.mirror ? -1 : 1) * (nose.x - 0.5) * 2, -1, 1);
 
   const b = {};
   (r.faceBlendshapes?.[0]?.categories || []).forEach(c => b[c.categoryName] = c.score);
@@ -530,7 +529,18 @@ function onPose(r) {
   const W = r.worldLandmarks[0], N = r.landmarks[0];
   pose2D = N;
   const mx = opt.mirror ? -1 : 1;
-  const V = i => new THREE.Vector3(mx * W[i].x, -W[i].y, -W[i].z * 0.6);
+  const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
+  const V = i => new THREE.Vector3(mx * W[i].x, -W[i].y, -W[i].z);
+  // a body segment from a to b: its on-screen angle comes from the camera image,
+  // its length from the 3D estimate, and only a damped amount of depth
+  const seg = (a, b) => {
+    const w = V(b).sub(V(a)), len = w.length() || 0.25;
+    const z = clamp(w.z * 0.6, -0.55 * len, 0.55 * len);
+    const ix = mx * (N[b].x - N[a].x) * vw, iy = -(N[b].y - N[a].y) * vh;
+    const il = Math.hypot(ix, iy) || 1, planar = Math.sqrt(len * len - z * z);
+    return new THREE.Vector3(ix / il * planar, iy / il * planar, z);
+  };
+  const mid = (i, j) => ({ x: (N[i].x + N[j].x) / 2, y: (N[i].y + N[j].y) / 2 });
   // mirrored: the user's right arm drives the avatar's left arm (same side of the screen)
   const map = opt.mirror ? { left: U.R, right: U.L } : { left: U.L, right: U.R };
   let raised = false;
@@ -539,18 +549,25 @@ function onPose(r) {
     // switch tracking on at a clear sighting and keep it until the arm is clearly gone
     const m = Math.min(N[u.el].visibility ?? 1, N[u.wr].visibility ?? 1);
     const vis = (arms[s].vis ? m > 0.35 : m > 0.55) && N[u.wr].y < 1.0;
-    if (vis && W[u.wr].y < W[u.sh].y + 0.05) raised = true;
-    arms[s] = {
-      vis,
-      up: V(u.el).sub(V(u.sh)),
-      low: V(u.wr).sub(V(u.el)),
-      hand: V(u.ix).add(V(u.pk)).multiplyScalar(0.5).sub(V(u.wr))
-    };
+    if (vis && N[u.wr].y < N[u.sh].y) raised = true;
+    const hm = mid(u.ix, u.pk);
+    const handDir = new THREE.Vector3(mx * (hm.x - N[u.wr].x) * vw, -(hm.y - N[u.wr].y) * vh, 0);
+    const up = seg(u.sh, u.el), low = seg(u.el, u.wr);
+    // stop the forearm folding back through the upper arm
+    if (up.angleTo(low) > 2.6) low.lerp(up.clone().setLength(low.length()), 0.35);
+    const prev = arms[s];
+    const ease = (old, nw) => old && prev.vis ? old.lerp(nw, 0.6) : nw;
+    arms[s] = { vis, up: ease(prev.up, up), low: ease(prev.low, low), hand: ease(prev.hand, handDir) };
   }
   view.extraT = raised ? 0.32 : 0;
-  const d = V(map.left.sh).sub(V(map.right.sh));
-  T.bodyRoll = clamp(Math.atan2(d.y, d.x), -0.35, 0.35);
-  T.bodyYaw = clamp(Math.atan2(-d.z, d.x), -0.5, 0.5);
+  // shoulder line, relative to how you sat at recenter
+  const L = map.left.sh, Rr = map.right.sh;
+  const sx = mx * (N[L].x - N[Rr].x) * vw, sy = -(N[L].y - N[Rr].y) * vh;
+  const d = V(L).sub(V(Rr));
+  const sh = { roll: Math.atan2(sy, Math.abs(sx)) * Math.sign(sx || 1), yaw: Math.atan2(-d.z, Math.abs(d.x)) };
+  if (!poseBase || poseCalib < 20) { poseBase = poseBase ? { roll: poseBase.roll * 0.85 + sh.roll * 0.15, yaw: poseBase.yaw * 0.85 + sh.yaw * 0.15 } : sh; poseCalib++; }
+  T.bodyRoll = clamp(sh.roll - poseBase.roll, -0.2, 0.2);
+  T.bodyYaw = clamp(sh.yaw - poseBase.yaw, -0.35, 0.35);
 }
 
 const angle = (a, b, c) => { const u = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), v = new THREE.Vector3(c.x - b.x, c.y - b.y, c.z - b.z); return u.angleTo(v); };
@@ -569,7 +586,11 @@ function onHands(r) {
     const side = opt.mirror ? (user === 'R' ? 'left' : 'right') : (user === 'R' ? 'right' : 'left');
     const mx = opt.mirror ? -1 : 1;
     const H = j => new THREE.Vector3(mx * w[j].x, -w[j].y, -w[j].z);
-    const wr = H(0), dir = H(9).sub(wr);
+    const wr = H(0), d3 = H(9).sub(wr);
+    const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
+    const ix = mx * (lm[9].x - lm[0].x) * vw, iy = -(lm[9].y - lm[0].y) * vh, il = Math.hypot(ix, iy) || 1;
+    const hz = clamp(d3.z, -0.6 * d3.length(), 0.6 * d3.length()), hp = Math.sqrt(Math.max(0, d3.lengthSq() - hz * hz));
+    const dir = new THREE.Vector3(ix / il * hp, iy / il * hp, hz);
     const across = new THREE.Vector3().crossVectors(H(5).sub(wr), H(17).sub(wr));
     const palm = side === 'left' ? across.negate() : across;
     const c = {};
@@ -586,7 +607,7 @@ async function start(fn, kind) {
   try {
     await fn();
     await loadTrackers();
-    base = null; calib = 0; mode = kind;
+    base = null; calib = 0; poseBase = null; poseCalib = 0; mode = kind;
     say(kind === 'cam'
       ? 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.'
       : 'Tracking the person in your video.');
@@ -625,7 +646,7 @@ $('#wv').onclick = () => {
   waveUntil = performance.now() + 3500; view.extraT = 0.32;
   setTimeout(() => { view.extraT = 0; }, 3600);
 };
-$('#rc').onclick = () => { if (rawHead) { base = { ...rawHead }; calib = 20; } say('Recentered on your current pose.'); };
+$('#rc').onclick = () => { if (rawHead) { base = { ...rawHead }; calib = 20; } poseBase = null; poseCalib = 0; say('Recentered on your current pose.'); };
 $('#pvb').onclick = () => { const on = vid.classList.toggle('show'); $('#pvb').classList.toggle('on', on); $('#pvb').textContent = on ? 'Hide camera' : 'Show camera'; };
 $('#o2d').onchange = e => { view.flat = e.target.checked; };
 $('#omir').onchange = e => { opt.mirror = e.target.checked; vid.style.transform = opt.mirror ? 'scaleX(-1)' : 'none'; };
