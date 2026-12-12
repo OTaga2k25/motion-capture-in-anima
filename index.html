@@ -255,7 +255,10 @@ let faceW = 0.15, faceRef = null;
 let vrm = null, rig = {}, rest = {}, flip = 1, arkit = [], hasPreset = new Set(), headY = 1.4;
 let scn = 'desk', hipsRest = new THREE.Vector3(0, 0.9, 0), headTop = 1.5, torsoLen = 0.45;
 // full-body targets: orientation, where her hips go on screen, and how big the picture is
-const full = { q: new THREE.Quaternion(), qT: new THREE.Quaternion(), pos: new THREE.Vector3(), posT: new THREE.Vector3(), zoom: 2.1, zoomT: 2.1, t: 0, headQ: null, headT: 0 };
+const full = { q: new THREE.Quaternion(), qT: new THREE.Quaternion(), cq: new THREE.Quaternion(), cqT: new THREE.Quaternion(),
+  pos: new THREE.Vector3(), posT: new THREE.Vector3(), zoom: 2.1, zoomT: 2.1, t: 0, headQ: null, headFwd: null, headT: 0 };
+// the avatar's chest as a box (in the chest bone's own frame), so hands can be kept outside it
+let chestBox = null;
 const SIDES = ['left', 'right'];
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 const SEG = f => f === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
@@ -338,6 +341,7 @@ function setupRig() {
     faceW = clamp(eyeD > 0.045 ? eyeD * 2.3 : shD * 0.6, 0.09, 0.3);
   }
   headTop = headY + faceW * 1.1;
+  measureChest();
   frame();
   for (const k in E) delete E[k];
   for (const k in ES) delete ES[k];
@@ -363,6 +367,41 @@ function idleFull() {
   full.posT.set(0, -full.zoomT / 2 + hipsRest.y + 0.06, 0);
 }
 let curChar = 'g';
+
+function measureChest() {
+  chestBox = null;
+  const cb = rig.chest || rig.spine;
+  if (!cb || !rig.leftUpperArm || !rig.rightUpperArm) return;
+  vrm.scene.updateMatrixWorld(true);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), nk = new THREE.Vector3(), v = new THREE.Vector3();
+  rig.leftUpperArm.getWorldPosition(a); rig.rightUpperArm.getWorldPosition(b);
+  (rig.neck || rig.head).getWorldPosition(nk);
+  const half = Math.abs(a.x - b.x) / 2, cx = (a.x + b.x) / 2, y0 = hipsRest.y + 0.02, y1 = nk.y;
+  const box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, f: -1e9, k: -1e9 };
+  vrm.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 2) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      if (v.y < y0 || v.y > y1 || Math.abs(v.x - cx) > half * 0.85) continue;
+      const l = cb.worldToLocal(v.clone()), fz = l.z * flip;
+      box.x0 = Math.min(box.x0, l.x); box.x1 = Math.max(box.x1, l.x);
+      box.y0 = Math.min(box.y0, l.y); box.y1 = Math.max(box.y1, l.y);
+      box.f = Math.max(box.f, fz); box.k = Math.max(box.k, -fz);
+    }
+  });
+  if (box.f > -1e8) chestBox = { ...box, bone: cb };
+}
+// a hand target inside her chest or belly is moved out in front of it
+function pushOut(p) {
+  if (!chestBox) return p;
+  const B = chestBox, l = B.bone.worldToLocal(p.clone()), m = 0.045, fz = l.z * flip;
+  if (l.x > B.x0 - m && l.x < B.x1 + m && l.y > B.y0 - 0.06 && l.y < B.y1 + 0.03 && fz < B.f + m && fz > -B.k - m) {
+    l.z = (B.f + m) * flip;
+    p.copy(B.bone.localToWorld(l));
+  }
+  return p;
+}
 
 // ---------- tracked state (targets T, smoothed P) ----------
 const T = { yaw: 0, pitch: 0, roll: 0, lean: 0, bodyYaw: 0, bodyRoll: 0, gx: 0, gy: 0 };
@@ -434,7 +473,7 @@ function faceCenter(out) {
   if (rig.head) { rig.head.getWorldQuaternion(_hq); out.addScaledVector(_t1.set(0, 0, flip).applyQuaternion(_hq), faceW * 0.55); }
 }
 // two-bone arm: put the wrist on the target, elbow pointing down and out
-function reach(s, target, handDir, palm, k) {
+function reach(s, target, handDir, palm, k, elbowHint) {
   const up = rig[s + 'UpperArm'], lo = rig[s + 'LowerArm'], hd = rig[s + 'Hand'];
   if (!up || !lo || !hd) return;
   const L1 = lo.position.length(), L2 = hd.position.length();
@@ -446,13 +485,24 @@ function reach(s, target, handDir, palm, k) {
   const sd = s === 'left' ? 1 : -1;
   _t1.set(0, 1, 0).applyQuaternion(body.quaternion);
   const hi = clamp(_t1.dot(_D.subVectors(target, _S)) / (L1 * 0.8), 0, 1);
-  _pl.set(sd * (0.5 + 0.7 * hi), -1 + 0.85 * hi, -0.3).applyQuaternion(body.quaternion);
-  _pl.addScaledVector(_st, -_pl.dot(_st)).normalize();
+  if (elbowHint) _pl.copy(elbowHint);
+  else _pl.set(sd * (0.5 + 0.7 * hi), -1 + 0.85 * hi, -0.3).applyQuaternion(body.quaternion);
+  _pl.addScaledVector(_st, -_pl.dot(_st));
+  if (_pl.lengthSq() < 1e-6) _pl.set(sd, -1, -0.3).applyQuaternion(body.quaternion).addScaledVector(_st, -_pl.dot(_st));
+  _pl.normalize();
   _E2.copy(_S).addScaledVector(_st, a).addScaledVector(_pl, hgt);
   const upDir = _E2.clone().sub(_S), loDir = _S.clone().addScaledVector(_st, d).sub(_E2);
   aimB(s + 'UpperArm', upDir, loDir, FWD, k);
   aimB(s + 'LowerArm', loDir, palm, DOWN, k);
-  aimB(s + 'Hand', handDir, palm, DOWN, k);
+  if (handDir) aimB(s + 'Hand', handDir, palm, DOWN, k);
+}
+// a rotation given in her body frame, applied to a bone (older VRM files face the other way)
+const _bq = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+function rotQ(name, q, amount, k) {
+  const b = rig[name]; if (!b) return;
+  _bq.copy(_qi.identity()).slerp(q, amount);
+  if (flip < 0) { _bq.x = -_bq.x; _bq.z = -_bq.z; }
+  b.quaternion.slerp(_bq, k);
 }
 const REST_STAND = {
   left: { up: new THREE.Vector3(0.18, -1, 0.02), low: new THREE.Vector3(0.08, -1, 0.1), hand: new THREE.Vector3(0.04, -1, 0.12) },
@@ -479,16 +529,18 @@ function drive(t) {
   if (whole) {
     // your whole body: turn and place her like you are in the camera picture
     if (now - full.t > 1500) idleFull();
-    full.q.slerp(full.qT, 0.3); full.pos.lerp(full.posT, 0.3);
+    full.q.slerp(full.qT, 0.3); full.cq.slerp(full.cqT, 0.3); full.pos.lerp(full.posT, 0.3);
     if (Math.abs(full.zoomT - full.zoom) > 0.002) { full.zoom += (full.zoomT - full.zoom) * 0.05; cam(); }
     body.quaternion.copy(full.q); body.position.copy(full.pos);
-    const br = Math.sin(t * 1.7) * 0.015;
-    rot('hips', 0, 0, 0, 0.2); rot('spine', 0, 0, 0, 0.2);
-    rot('chest', br, 0, 0, 0.4); rot('upperChest', br * 0.5, 0, 0, 0.4);
+    // hips stay with your hips and legs; the spine bends the rest of the way to your chest
+    _rq.copy(full.q).invert().multiply(full.cq);
+    rot('hips', 0, 0, 0, 0.2);
+    rotQ('spine', _rq, 0.5, 0.5); rotQ('chest', _rq, 0.5, 0.5);
+    rot('upperChest', Math.sin(t * 1.7) * 0.008, 0, 0, 0.4);
     if (full.headQ && now - full.headT < 800) {
       // head turn relative to your own chest
       body.updateMatrixWorld(true);
-      _rq.copy(body.quaternion).invert().multiply(full.headQ);
+      _rq.copy(full.cq).invert().multiply(full.headQ);
       _fe.setFromQuaternion(_rq, 'YXZ');
       const px = clamp(_fe.x, -0.9, 0.9), py = clamp(_fe.y, -1.1, 1.1), pz = clamp(_fe.z, -0.7, 0.7);
       rot('neck', px * 0.4, py * 0.4, pz * 0.4, 0.5); rot('head', px * 0.6, py * 0.6, pz * 0.6, 0.5);
@@ -509,6 +561,7 @@ function drive(t) {
   const cm = (view.flat ? oc : pc).matrixWorld;
   CR.setFromMatrixColumn(cm, 0).normalize(); CU.setFromMatrixColumn(cm, 1).normalize(); CT.setFromMatrixColumn(cm, 2).normalize();
   FWD.set(0, 0, flip); BACK.set(0, 0, -flip);
+  vrm.scene.updateMatrixWorld(true);
   faceCenter(_F);
   SIDES.forEach(s => {
     const h = hands[s], lb = limbs[s];
@@ -516,10 +569,27 @@ function drive(t) {
     const armBody = whole && opt.body && lb.armVis && now - lb.t < 700;
     rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (live && !whole ? clamp((h.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (armBody) {
-      // whole body in view: copy your arm straight from the body tracker
-      aimB(s + 'UpperArm', l2w(lb.up), l2w(lb.low), FWD, 0.45);
-      aim(s + 'LowerArm', l2w(lb.low), 0.45);
-      aim(s + 'Hand', l2w(lb.hand || lb.low), 0.3);
+      // whole body in view: your arm's directions put her wrist where yours is, at her own arm length
+      const ua = rig[s + 'UpperArm'], la = rig[s + 'LowerArm'], ha = rig[s + 'Hand'];
+      if (ua && la && ha) {
+        body.updateMatrixWorld(true);
+        ua.getWorldPosition(_S);
+        const L1 = la.position.length(), L2 = ha.position.length();
+        _H.copy(_S).addScaledVector(_D.copy(lb.up).normalize(), L1).addScaledVector(_D.copy(lb.low).normalize(), L2);
+        if (lb.ox != null) {
+          // near your face: put her hand by her face the way yours is by yours (anime heads are big)
+          const w = clamp((1.8 - Math.hypot(lb.ox, lb.oy)) / 0.7, 0, 1);
+          if (w > 0) {
+            const oy = lb.oy * (lb.oy > 0 ? 1.35 : 0.75);
+            // that spot is your palm; her wrist sits a palm length back along the hand
+            const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
+            _t1.set(_F.x + lb.ox * faceW, _F.y + oy * faceW, _F.z + faceW * 0.5).addScaledVector(_E2.copy(lb.hand).normalize(), -palmLen);
+            _H.lerp(_t1, w);
+          }
+        }
+        pushOut(_H);
+        reach(s, _H, lb.hand, null, 0.45, _D.copy(lb.up));
+      }
     } else if (live && !whole) {
       // where your hand is next to your face on camera = where her hand goes next to her face
       const near = clamp(1 - Math.hypot(h.ox, h.oy) / 1.6, 0, 1);
@@ -535,6 +605,7 @@ function drive(t) {
         const hw = (view.zoom * view.a) / 2 - faceW * 0.5, hh = view.zoom / 2 - faceW * 0.6;
         _H.x = clamp(_H.x, -hw, hw); _H.y = Math.min(_H.y, view.y + hh);
       }
+      pushOut(_H);
       reach(s, _H, hd, pm, 0.45);
     } else {
       const R = whole ? REST_STAND[s] : REST_ARM[s], cv = v => whole ? l2w(v) : v, k = 0.1;
@@ -547,8 +618,8 @@ function drive(t) {
     // legs: copied in full body mode when your legs are in view, otherwise relaxed and straight
     const legs = whole && opt.body && lb.legVis && now - lb.t < 700;
     const RL = REST_LEG[s], kl = legs ? 0.4 : 0.1;
-    aimB(s + 'UpperLeg', l2w(legs ? lb.thigh : RL.thigh), l2w(legs ? lb.shin : RL.shin), BACK, kl);
-    aim(s + 'LowerLeg', l2w(legs ? lb.shin : RL.shin), kl);
+    aimB(s + 'UpperLeg', legs ? lb.thigh : l2w(RL.thigh), legs ? lb.shin : l2w(RL.shin), BACK, kl);
+    aim(s + 'LowerLeg', legs ? lb.shin : l2w(RL.shin), kl);
   });
 
   // expressions
@@ -665,6 +736,7 @@ function onFace(r) {
       // the head's real direction in the camera picture: undo the picture turn, then mirror
       const hq = new THREE.Quaternion().setFromAxisAngle(_t1.set(0, 0, 1), faceRot * Math.PI / 180).multiply(_fq);
       full.headQ = opt.mirror ? new THREE.Quaternion(hq.x, -hq.y, -hq.z, hq.w) : hq;
+      full.headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
       full.headT = performance.now();
     }
     // head turn relative to how you held it at recenter
@@ -749,49 +821,66 @@ function onPoseBody(r) {
   const now = performance.now();
   if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; return; }
   const W = r.worldLandmarks[0], N = r.landmarks[0];
-  pose2D = N;
   const V = i => new THREE.Vector3(W[i].x, -W[i].y, -W[i].z);
   const vis = (...ids) => Math.min(...ids.map(i => N[i].visibility ?? 0));
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, mx = opt.mirror ? -1 : 1;
-  if (vis(11, 12) < 0.5) return;
-  const hipsSeen = vis(23, 24) > 0.5;
+  if (vis(11, 12) < 0.6) return;
+  const hipsSeen = vis(23, 24) > 0.6;
   // head direction in the picture: the face tracker gets the picture turned so your face is upright
   {
-    const bx = hipsSeen ? (N[23].x + N[24].x) / 2 : (N[11].x + N[12].x) / 2 + 0.0001, by = hipsSeen ? (N[23].y + N[24].y) / 2 : (N[11].y + N[12].y) / 2 + 0.3;
+    const bx = hipsSeen ? (N[23].x + N[24].x) / 2 : (N[11].x + N[12].x) / 2, by = hipsSeen ? (N[23].y + N[24].y) / 2 : (N[11].y + N[12].y) / 2 + 0.3;
     const th = Math.atan2((N[0].y - by) * vh, (N[0].x - bx) * vw) * 180 / Math.PI;
     faceRot = ((Math.round((-90 - th) / 90) * 90) % 360 + 360) % 360;
   }
   if (!hipsSeen) return;
-  const mid = (a, b) => V(a).add(V(b)).multiplyScalar(0.5);
-  const up = mid(11, 12).sub(mid(23, 24)).normalize();
-  const lft = V(11).add(V(23)).sub(V(12)).sub(V(24));
-  lft.addScaledVector(up, -lft.dot(up)).normalize();
-  const fwd = new THREE.Vector3().crossVectors(lft, up);
-  // her body frame on screen: mirrored, her left is your right
-  const S = v => new THREE.Vector3(mx * v.x, v.y, v.z);
-  const ax = S(opt.mirror ? lft.clone().negate() : lft), ay = S(up), az = S(fwd);
-  full.qT.setFromRotationMatrix(_bm2.makeBasis(ax, ay, az));
-  // size and place: your torso in the picture sets the zoom, your hips set where she stands
+  // skip pictures where the phone is too close or the body is half outside: they give wild poses
   const P2 = i => ({ x: N[i].x * vw, y: N[i].y * vh });
   const ms = { x: (P2(11).x + P2(12).x) / 2, y: (P2(11).y + P2(12).y) / 2 }, mh = { x: (P2(23).x + P2(24).x) / 2, y: (P2(23).y + P2(24).y) / 2 };
   const torsoPx = Math.max(Math.hypot(ms.x - mh.x, ms.y - mh.y), Math.hypot(P2(11).x - P2(12).x, P2(11).y - P2(12).y) * 1.3);
-  full.zoomT = clamp(torsoLen / (torsoPx / vh), 1.2, 7);
+  const inside = [11, 12, 23, 24].every(i => N[i].x > -0.02 && N[i].x < 1.02 && N[i].y > -0.02 && N[i].y < 1.02);
+  if (!inside || torsoPx / vh > 0.72 || torsoPx / vh < 0.05) return;
+  pose2D = N;
+  const mid = (a, b) => V(a).add(V(b)).multiplyScalar(0.5);
+  const frames = (L, R) => {
+    const up = mid(L.sh, R.sh).sub(mid(L.hp, R.hp)).normalize();
+    const sl = V(L.sh).sub(V(R.sh)); sl.addScaledVector(up, -sl.dot(up)).normalize();
+    const hl = V(L.hp).sub(V(R.hp)).normalize();
+    const pu = up.clone().addScaledVector(hl, -up.dot(hl)).normalize();
+    return { up, sl, cf: new THREE.Vector3().crossVectors(sl, up), hl, pu, pf: new THREE.Vector3().crossVectors(hl, pu) };
+  };
+  let L = BIDS.L, R = BIDS.R, f = frames(L, R);
+  // which way you face: your face (or your nose in front of your shoulders) says you face the camera;
+  // if the body seems turned away from where your face looks, its left and right were mixed up
+  const faceDir = now - full.headT < 600 && full.headFwd ? full.headFwd
+    : (V(0).z > (V(11).z + V(12).z) / 2 + 0.03 && vis(0) > 0.6 ? new THREE.Vector3(0, 0, 1) : null);
+  if (faceDir && f.cf.dot(faceDir) < -0.15) { [L, R] = [R, L]; f = frames(L, R); }
+  // her frames on screen: mirrored, her left is your right
+  const S = v => new THREE.Vector3(mx * v.x, v.y, v.z);
+  const basisQ = (lx, uy, fz, out) => out.setFromRotationMatrix(_bm2.makeBasis(S(opt.mirror ? lx.clone().negate() : lx), S(uy), S(fz)));
+  basisQ(f.hl, f.pu, f.pf, full.qT);
+  basisQ(f.sl, f.up, f.cf, full.cqT);
+  // size and place: your torso in the picture sets the zoom, your hips set where she stands
+  full.zoomT = clamp(torsoLen / (torsoPx / vh), 1.3, 6);
   const Z = full.zoomT * view.zoom / 0.68;
-  full.posT.set(mx * (mh.x - vw / 2) / vh * Z, -(mh.y - vh / 2) / vh * Z, 0);
+  full.posT.set(clamp(mx * (mh.x - vw / 2) / vh * Z, -Z * view.a * 0.42, Z * view.a * 0.42), clamp(-(mh.y - vh / 2) / vh * Z, -Z * 0.45, Z * 0.45), 0);
   full.t = now;
-  // limbs in your body frame
-  const loc = v => new THREE.Vector3(mx * v.dot(lft), v.dot(up), v.dot(fwd));
-  const map = opt.mirror ? { left: BIDS.R, right: BIDS.L } : { left: BIDS.L, right: BIDS.R };
+  // your face in the picture, to place hands that are near it
+  const faceOk = vis(0, 7, 8) > 0.5 && faceRot === 0;
+  const fc = { x: (P2(2).x + P2(5).x) / 2, y: (P2(2).y + P2(5).y) / 2 }, fw = Math.hypot(P2(7).x - P2(8).x, P2(7).y - P2(8).y) || 1;
+  // limbs as directions on screen (mirrored); her left arm follows your right arm when mirrored
+  const map = opt.mirror ? { left: R, right: L } : { left: L, right: R };
   for (const s of SIDES) {
     const u = map[s], prev = limbs[s], cont = now - prev.t < 700;
     const sm = (o, nw) => o && cont ? o.lerp(nw, 0.55) : nw;
+    const hc = { x: (P2(u.wr).x + P2(u.ix).x + P2(u.pk).x) / 3, y: (P2(u.wr).y + P2(u.ix).y + P2(u.pk).y) / 3 };
     limbs[s] = {
       t: now,
       armVis: vis(u.el, u.wr) > (prev.armVis ? 0.35 : 0.55),
       legVis: vis(u.kn, u.an) > (prev.legVis ? 0.35 : 0.55),
-      up: sm(prev.up, loc(V(u.el).sub(V(u.sh)))), low: sm(prev.low, loc(V(u.wr).sub(V(u.el)))),
-      hand: sm(prev.hand, loc(V(u.ix).add(V(u.pk)).multiplyScalar(0.5).sub(V(u.wr)))),
-      thigh: sm(prev.thigh, loc(V(u.kn).sub(V(u.hp)))), shin: sm(prev.shin, loc(V(u.an).sub(V(u.kn))))
+      up: sm(prev.up, S(V(u.el).sub(V(u.sh)))), low: sm(prev.low, S(V(u.wr).sub(V(u.el)))),
+      hand: sm(prev.hand, S(V(u.ix).add(V(u.pk)).multiplyScalar(0.5).sub(V(u.wr)))),
+      thigh: sm(prev.thigh, S(V(u.kn).sub(V(u.hp)))), shin: sm(prev.shin, S(V(u.an).sub(V(u.kn)))),
+      ox: faceOk ? mx * (hc.x - fc.x) / fw : null, oy: faceOk ? -(hc.y - fc.y) / fw : null
     };
   }
 }
