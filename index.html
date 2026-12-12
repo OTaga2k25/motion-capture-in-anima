@@ -207,7 +207,7 @@ function frame() {
   view.a = w / h;
   cam();
 }
-// raised hands make the camera pull back a little so the hand stays in the shot
+// fixed framing: the avatar always keeps the same size
 function cam() {
   const a = view.a, z = view.zoom + view.extra;
   view.y = headY - view.zoom * 0.1 + view.extra * 0.4;
@@ -359,8 +359,7 @@ const REST_ARM = {
 
 // ---------- apply everything to the avatar each frame ----------
 function drive(t) {
-  const k = 0.35;
-  for (const n in T) P[n] += (T[n] - P[n]) * k;
+  for (const n in T) { const d = T[n] - P[n]; P[n] += d * clamp(0.12 + Math.abs(d) * 2.2, 0.12, 0.6); }
   const breath = Math.sin(t * 1.7) * 0.018;
   rot('hips', 0, P.bodyYaw * 0.3, 0, 0.4);
   rot('spine', 0.02, P.bodyYaw * 0.3 + P.yaw * 0.08, -P.lean * 0.12 + P.bodyRoll * 0.3, 0.4);
@@ -525,7 +524,7 @@ function onFace(r) {
 // pose landmark indexes for the user's own left and right side
 const U = { L: { sh: 11, el: 13, wr: 15, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, ix: 20, pk: 18 } };
 function onPose(r) {
-  if (!r.worldLandmarks?.length) { arms.left.vis = arms.right.vis = false; pose2D = null; view.extraT = 0; return; }
+  if (!r.worldLandmarks?.length) { arms.left.vis = arms.right.vis = false; pose2D = null; return; }
   const W = r.worldLandmarks[0], N = r.landmarks[0];
   pose2D = N;
   const mx = opt.mirror ? -1 : 1;
@@ -543,13 +542,12 @@ function onPose(r) {
   const mid = (i, j) => ({ x: (N[i].x + N[j].x) / 2, y: (N[i].y + N[j].y) / 2 });
   // mirrored: the user's right arm drives the avatar's left arm (same side of the screen)
   const map = opt.mirror ? { left: U.R, right: U.L } : { left: U.L, right: U.R };
-  let raised = false;
   for (const s of SIDES) {
     const u = map[s];
     // switch tracking on at a clear sighting and keep it until the arm is clearly gone
     const m = Math.min(N[u.el].visibility ?? 1, N[u.wr].visibility ?? 1);
-    const vis = (arms[s].vis ? m > 0.35 : m > 0.55) && N[u.wr].y < 1.0;
-    if (vis && N[u.wr].y < N[u.sh].y) raised = true;
+    const seen = performance.now() - hands[s].t < 350;
+    const vis = ((arms[s].vis ? m > 0.35 : m > 0.55) || (seen && m > 0.12)) && N[u.wr].y < 1.0;
     const hm = mid(u.ix, u.pk);
     const handDir = new THREE.Vector3(mx * (hm.x - N[u.wr].x) * vw, -(hm.y - N[u.wr].y) * vh, 0);
     const up = seg(u.sh, u.el), low = seg(u.el, u.wr);
@@ -559,7 +557,6 @@ function onPose(r) {
     const ease = (old, nw) => old && prev.vis ? old.lerp(nw, 0.6) : nw;
     arms[s] = { vis, up: ease(prev.up, up), low: ease(prev.low, low), hand: ease(prev.hand, handDir) };
   }
-  view.extraT = raised ? 0.32 : 0;
   // shoulder line, relative to how you sat at recenter
   const L = map.left.sh, Rr = map.right.sh;
   const sx = mx * (N[L].x - N[Rr].x) * vw, sy = -(N[L].y - N[Rr].y) * vh;
@@ -643,8 +640,7 @@ stage.addEventListener('drop', e => {
 });
 $('#wv').onclick = () => {
   if (mode !== 'demo') { say('Wave test works before the camera starts. With the camera on, just raise your hand.'); return; }
-  waveUntil = performance.now() + 3500; view.extraT = 0.32;
-  setTimeout(() => { view.extraT = 0; }, 3600);
+  waveUntil = performance.now() + 3500;
 };
 $('#rc').onclick = () => { if (rawHead) { base = { ...rawHead }; calib = 20; } poseBase = null; poseCalib = 0; say('Recentered on your current pose.'); };
 $('#pvb').onclick = () => { const on = vid.classList.toggle('show'); $('#pvb').classList.toggle('on', on); $('#pvb').textContent = on ? 'Hide camera' : 'Show camera'; };
@@ -658,7 +654,6 @@ const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
-  if (Math.abs(view.extraT - view.extra) > 0.002) { view.extra += (view.extraT - view.extra) * 0.06; cam(); }
   if (vrm) {
     if (mode === 'demo') demo(t); else track();
     drive(t);
