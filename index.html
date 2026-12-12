@@ -379,7 +379,8 @@ function reach(s, target, handDir, palm, k) {
   const d = clamp(_st.length(), Math.abs(L1 - L2) + 0.02, (L1 + L2) * 0.995);
   _st.normalize();
   const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-  _pl.set(s === 'left' ? 0.55 : -0.55, -1, -0.35);
+  const sd = s === 'left' ? 1 : -1, hi = clamp((target.y - _S.y) / (L1 * 0.8), 0, 1);
+  _pl.set(sd * (0.5 + 0.7 * hi), -1 + 0.85 * hi, -0.3);
   _pl.addScaledVector(_st, -_pl.dot(_st)).normalize();
   _E2.copy(_S).addScaledVector(_st, a).addScaledVector(_pl, hgt);
   const upDir = _E2.clone().sub(_S), loDir = _S.clone().addScaledVector(_st, d).sub(_E2);
@@ -416,11 +417,14 @@ function drive(t) {
       // where your hand is next to your face on camera = where her hand goes next to her face
       const near = clamp(1 - Math.hypot(h.ox, h.oy) / 1.6, 0, 1);
       // anime faces are short below the eyes and tall above them
-      const oy = h.oy * (h.oy > 0 ? 1.15 : 0.75);
-      _H.set(_F.x + h.ox * faceW, _F.y + oy * faceW, _F.z + faceW * (0.2 + 0.7 * near + clamp((h.sc - 0.9) * 0.8, 0, 0.6)));
+      const oy = h.oy * (h.oy > 0 ? 1.35 : 0.75), ox = h.ox * (h.oy > 0 ? 1.15 : 1);
+      _H.set(_F.x + ox * faceW, _F.y + oy * faceW, _F.z + faceW * (0.35 + 0.6 * near + clamp((h.sc - 0.9) * 0.8, 0, 0.6)));
       // your palm centre was measured, the arm reaches with the wrist: step back by the avatar's own palm length
       const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
       _H.addScaledVector(_D.copy(h.dir).normalize(), -palmLen);
+      // keep the hand inside the shot, like it is inside your camera picture
+      const hw = (view.zoom * view.a) / 2 - faceW * 0.5, hh = view.zoom / 2 - faceW * 0.6;
+      _H.x = clamp(_H.x, -hw, hw); _H.y = Math.min(_H.y, view.y + hh);
       reach(s, _H, h.dir, h.palm, 0.45);
     } else {
       aim(s + 'UpperArm', R.up, 0.1);
@@ -610,15 +614,16 @@ function onHands(r) {
     found.push({ lm, w: r.worldLandmarks?.[i] || lm, userRight, ox: mx * (px - faceRef.x) / faceRef.fw, oy: -(py - faceRef.y) / faceRef.fw,
       sc: Math.hypot((lm[9].x - lm[0].x) * vw, (lm[9].y - lm[0].y) * vh) / faceRef.fw });
   });
-  // mirrored: your right hand is the avatar's left (right side of the screen)
-  found.forEach(f => f.side = (f.userRight === opt.mirror) ? 'left' : 'right');
+  // the hand on the right of the screen moves the avatar's arm on the right of the screen (her left arm),
+  // like a mirror; the tracker's own left/right label is not reliable on an unflipped camera image
   if (found.length === 2) {
-    if (found[0].side === found[1].side) { found.sort((a, b) => b.ox - a.ox); found[0].side = 'left'; found[1].side = 'right'; }
+    found.sort((a, b) => b.ox - a.ox); found[0].side = 'left'; found[1].side = 'right';
   } else if (found.length === 1) {
-    // the tracker's left/right label can flicker: a hand that is where a tracked hand just was stays that hand
-    const f = found[0], gap = s => hands[s].c && now - hands[s].t < 400 ? Math.hypot(hands[s].ox - f.ox, hands[s].oy - f.oy) : 99;
+    const f = found[0], gap = s => hands[s].c && now - hands[s].t < 500 ? Math.hypot(hands[s].ox - f.ox, hands[s].oy - f.oy) : 99;
     const gl = gap('left'), gr = gap('right');
-    if (Math.min(gl, gr) < 0.8) f.side = gl <= gr ? 'left' : 'right';
+    // near the middle, a hand that was just tracked keeps its arm; otherwise the screen side decides
+    if (Math.abs(f.ox) < 0.6 && Math.min(gl, gr) < 0.8) f.side = gl <= gr ? 'left' : 'right';
+    else f.side = f.ox >= 0 ? 'left' : 'right';
   }
   for (const f of found) {
     const { lm, w, side } = f;
