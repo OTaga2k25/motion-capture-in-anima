@@ -34,8 +34,10 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
 #load:empty{display:none}
 .tw{animation:tw 2.4s ease-in-out infinite alternate}
 @keyframes tw{from{opacity:.45}to{opacity:1}}
-#stage[data-c=g] .boy,#stage[data-c=b] .girl,#stage[data-c=gs] .girl,#stage[data-c=gs] .boy,#stage[data-c=bed] .girl,#stage[data-c=bed] .boy{display:none}
-#stage[data-c=bed]{background:#e8cbb8}
+#stage[data-c=g] .boy,#stage[data-c=b] .girl,#stage[data-c=gs] .girl,#stage[data-c=gs] .boy{display:none}
+#floor{position:absolute;left:0;right:0;bottom:0;height:16%;display:none;background:#f0c9d6}
+#stage[data-c=b] #floor{background:#1b2d63}#stage[data-c=gs] #floor{background:transparent}
+#stage[data-m=full] #floor{display:block}#stage[data-m=full] #fg{display:none}
 </style>
 <header>
   <h1>Anime mirror 3D</h1>
@@ -49,8 +51,8 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
     <button id="bg-gs">Green screen</button>
   </div>
   <div class="chips" role="group" aria-label="Scene">
-    <button id="sc-desk" class="on">At the desk</button>
-    <button id="sc-bed">Lying down</button>
+    <button id="sc-desk" class="on">Upper body</button>
+    <button id="sc-full">Full body</button>
   </div>
 </header>
 
@@ -103,6 +105,7 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
 
 
 </svg>
+<div id="floor"></div>
 <canvas id="cv" aria-label="3D anime avatar that copies your face and body"></canvas>
 <svg id="fg" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
 <!-- desk -->
@@ -155,7 +158,6 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
   <label><input type="checkbox" id="o2d" checked> Flat 2D camera</label>
   <label><input type="checkbox" id="omir" checked> Mirror me</label>
   <label><input type="checkbox" id="obody" checked> Arms, legs and fingers</label>
-  <label><input type="checkbox" id="oblk" checked> Blanket</label>
   <label>Zoom <input type="range" id="ozoom" min="0.35" max="1.4" step="0.01" value="0.68"></label>
 </div>
 <p id="meta"></p>
@@ -213,20 +215,6 @@ sun.position.set(0.6, 1.4, 2.2);
 scene.add(sun, new THREE.AmbientLight(0xffffff, 0.45));
 // the avatar lives in `body`: upright at the desk, turned to lie on the bed when lying down
 const body = new THREE.Group(); scene.add(body);
-const bed = new THREE.Group(); bed.visible = false; scene.add(bed);
-const BED = { top: 0.42 };
-const toon = c => new THREE.MeshToonMaterial({ color: c });
-const box = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(c)); m.position.set(x, y, z); bed.add(m); return m; };
-box(8, 0.02, 8, 0xe8cbb8, 0, -0.01, 0);                 // floor
-{ const rug = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.01, 48), toon(0xf6c3d2)); rug.position.set(1.0, 0.006, 0.45); bed.add(rug); }
-box(1.14, 0.3, 2.16, 0xb98a6a, 0, 0.15, 0);              // bed frame
-box(1.22, 0.75, 0.08, 0xa77656, 0, 0.38, -1.12);         // headboard
-box(1.0, 0.12, 2.0, 0xfdf6f2, 0, 0.36, 0);               // mattress, top at 0.42
-box(0.64, 0.07, 0.34, 0xffffff, 0, 0.455, -0.8);         // pillow
-box(0.4, 0.45, 0.4, 0xc99a78, 0.86, 0.225, -0.92);       // bedside table
-{ const l = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.16, 24), toon(0xfff1c9)); l.position.set(0.86, 0.53, -0.95); bed.add(l); }
-const blanket = box(1.08, 0.07, 1.1, 0xf59ab5, 0, 0.66, 0.45);
-const fold = box(1.09, 0.075, 0.14, 0xffffff, 0, 0.665, -0.08);
 const oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 30);
 const pc = new THREE.PerspectiveCamera(20, 1, 0.05, 60);
 const view = { flat: true, zoom: 0.68, y: 1.3, extra: 0, extraT: 0, a: 0.8 };
@@ -239,13 +227,13 @@ function frame() {
 }
 // fixed framing: the avatar always keeps the same size
 function cam() {
-  if (scn === 'bed') {
-    // seen from above the bed, tipped a little toward the feet; head at the top of the picture
-    const a = view.a, z = 1.45 * view.zoom / 0.68, cz = -0.38, tilt = 0.3;
+  if (scn === 'full') {
+    // full body: a flat front view sized like your camera picture, so she stands where you stand
+    const a = view.a, z = full.zoom * view.zoom / 0.68;
     Object.assign(oc, { top: z / 2, bottom: -z / 2, left: -z * a / 2, right: z * a / 2 });
-    oc.up.set(0, 0, -1); oc.position.set(0, BED.top + 6 * Math.cos(tilt), cz + 6 * Math.sin(tilt)); oc.lookAt(0, BED.top, cz); oc.updateProjectionMatrix();
+    oc.up.set(0, 1, 0); oc.position.set(0, 0, 8); oc.lookAt(0, 0, 0); oc.updateProjectionMatrix();
     const d = (z / 2) / Math.tan(THREE.MathUtils.degToRad(pc.fov / 2));
-    pc.aspect = a; pc.up.set(0, 0, -1); pc.position.set(0, BED.top + d * Math.cos(tilt), cz + d * Math.sin(tilt)); pc.lookAt(0, BED.top, cz); pc.updateProjectionMatrix();
+    pc.aspect = a; pc.up.set(0, 1, 0); pc.position.set(0, 0, d); pc.lookAt(0, 0, 0); pc.updateProjectionMatrix();
     oc.updateMatrixWorld(); pc.updateMatrixWorld();
     return;
   }
@@ -265,7 +253,9 @@ const loader = new GLTFLoader();
 loader.register(p => new VRMLoaderPlugin(p));
 let faceW = 0.15, faceRef = null;
 let vrm = null, rig = {}, rest = {}, flip = 1, arkit = [], hasPreset = new Set(), headY = 1.4;
-let scn = 'desk', hipsRest = new THREE.Vector3(0, 0.9, 0), headTop = 1.5;
+let scn = 'desk', hipsRest = new THREE.Vector3(0, 0.9, 0), headTop = 1.5, torsoLen = 0.45;
+// full-body targets: orientation, where her hips go on screen, and how big the picture is
+const full = { q: new THREE.Quaternion(), qT: new THREE.Quaternion(), pos: new THREE.Vector3(), posT: new THREE.Vector3(), zoom: 2.1, zoomT: 2.1, t: 0, headQ: null, headT: 0 };
 const SIDES = ['left', 'right'];
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 const SEG = f => f === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
@@ -338,6 +328,7 @@ function setupRig() {
   (rig.head || vrm.scene).getWorldPosition(p);
   headY = p.y;
   if (rig.hips) rig.hips.getWorldPosition(hipsRest);
+  if (rig.hips && (rig.neck || rig.head)) { const nk = new THREE.Vector3(); (rig.neck || rig.head).getWorldPosition(nk); torsoLen = Math.max(0.2, nk.distanceTo(hipsRest)); }
   // face width of the avatar: from the eyes when they sit apart like real eyes, otherwise from the shoulders
   {
     const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -354,35 +345,37 @@ function setupRig() {
 
 function placeBody() {
   if (!vrm) return;
-  if (scn === 'bed') {
-    // hips at the body's origin, head toward the pillow
+  if (scn === 'full') {
+    // hips at the body's origin, so turning and placing the body works around the hips
     vrm.scene.position.set(-hipsRest.x, -hipsRest.y, -hipsRest.z);
-    const zb = -0.96 + (headTop - hipsRest.y);
-    body.position.set(0, BED.top + 0.1, zb);
-    const z0 = zb - 0.04, z1 = 1.0;
-    blanket.scale.z = (z1 - z0) / 1.1; blanket.position.set(0, BED.top + 0.24, (z0 + z1) / 2);
-    fold.position.set(0, BED.top + 0.245, z0);
-    blanket.material.color.set(curChar === 'b' ? 0x6f95e8 : 0xf59ab5);
+    idleFull();
+    full.pos.copy(full.posT); full.zoom = full.zoomT; full.q.copy(full.qT);
+    body.position.copy(full.pos); body.quaternion.copy(full.q);
   } else {
     vrm.scene.position.set(0, 0, 0); body.position.set(0, 0, 0); body.quaternion.identity();
   }
-  blanket.visible = fold.visible = opt.blanket;
   body.updateMatrixWorld(true);
+}
+// standing in the middle facing you, feet near the bottom: used until the body tracker sees you
+function idleFull() {
+  full.zoomT = Math.max(2.0, (headTop + 0.25) / 0.92);
+  full.qT.identity();
+  full.posT.set(0, -full.zoomT / 2 + hipsRest.y + 0.06, 0);
 }
 let curChar = 'g';
 
 // ---------- tracked state (targets T, smoothed P) ----------
-const T = { yaw: 0, pitch: 0, roll: 0, lean: 0, bodyYaw: 0, bodyRoll: 0, gx: 0, gy: 0, lieRoll: 0 };
+const T = { yaw: 0, pitch: 0, roll: 0, lean: 0, bodyYaw: 0, bodyRoll: 0, gx: 0, gy: 0 };
 const P = { ...T };
 const E = {}; // expression targets
 const ES = {}; // smoothed expressions
 const arms = { left: { vis: false }, right: { vis: false } };
 const hands = { left: { t: 0, c: null }, right: { t: 0, c: null } };
 let waveUntil = 0;
-const opt = { mirror: true, body: true, blanket: true };
+const opt = { mirror: true, body: true };
 // whole-body limb directions from the body tracker, in your own body frame (used when lying down)
 const limbs = { left: { t: 0 }, right: { t: 0 } };
-let sleeping = false, wasAsleep = false, closedAt = 0, openAt = 0, lastFaceT = 0, lastMoveT = 0, eyeC = 0, wakeUntil = 0;
+let lastFaceT = 0;
 let mode = 'demo';
 
 // ---------- bone helpers ----------
@@ -461,9 +454,9 @@ function reach(s, target, handDir, palm, k) {
   aimB(s + 'LowerArm', loDir, palm, DOWN, k);
   aimB(s + 'Hand', handDir, palm, DOWN, k);
 }
-const REST_LIE = {
-  left: { up: new THREE.Vector3(0.2, -1, 0.02), low: new THREE.Vector3(0.1, -1, 0.1), hand: new THREE.Vector3(0.05, -1, 0.12) },
-  right: { up: new THREE.Vector3(-0.2, -1, 0.02), low: new THREE.Vector3(-0.1, -1, 0.1), hand: new THREE.Vector3(-0.05, -1, 0.12) }
+const REST_STAND = {
+  left: { up: new THREE.Vector3(0.18, -1, 0.02), low: new THREE.Vector3(0.08, -1, 0.1), hand: new THREE.Vector3(0.04, -1, 0.12) },
+  right: { up: new THREE.Vector3(-0.18, -1, 0.02), low: new THREE.Vector3(-0.08, -1, 0.1), hand: new THREE.Vector3(-0.04, -1, 0.12) }
 };
 const REST_LEG = {
   left: { thigh: new THREE.Vector3(0.05, -1, 0), shin: new THREE.Vector3(0.03, -1, -0.02) },
@@ -480,30 +473,28 @@ const REST_ARM = {
 };
 
 // ---------- apply everything to the avatar each frame ----------
-function sleepUpdate(now) {
-  if (scn !== 'bed') { sleeping = false; return; }
-  if (mode === 'demo') { sleeping = now > wakeUntil; return; }
-  const seen = now - lastFaceT < 1200, moving = now - lastMoveT < 3000;
-  if (!seen && !moving && now - lastFaceT < 6000) return;   // briefly lost: keep the current state
-  // asleep = eyes closed, or face out of sight for a while, and the body is still
-  const closed = !moving && (seen ? eyeC > 0.55 : true);
-  if (closed) { openAt = 0; closedAt ||= now; if (now - closedAt > 4000) sleeping = true; }
-  else { closedAt = 0; openAt ||= now; if (now - openAt > 700) sleeping = false; }
-}
 function drive(t) {
   for (const n in T) { const d = T[n] - P[n]; P[n] += d * clamp(0.12 + Math.abs(d) * 2.2, 0.12, 0.6); }
-  const now = performance.now(), lying = scn === 'bed';
-  sleepUpdate(now);
-  const sl = lying && sleeping;
-  if (lying) {
-    // lying on the back; turned toward a side when you are
-    body.quaternion.setFromEuler(_e.set(-Math.PI / 2, clamp(P.lieRoll, -1.2, 1.2), 0, 'XYZ'));
-    const br = Math.sin(t * (sl ? 1.3 : 1.9)) * (sl ? 0.035 : 0.02);
+  const now = performance.now(), whole = scn === 'full', sl = false;
+  if (whole) {
+    // your whole body: turn and place her like you are in the camera picture
+    if (now - full.t > 1500) idleFull();
+    full.q.slerp(full.qT, 0.3); full.pos.lerp(full.posT, 0.3);
+    if (Math.abs(full.zoomT - full.zoom) > 0.002) { full.zoom += (full.zoomT - full.zoom) * 0.05; cam(); }
+    body.quaternion.copy(full.q); body.position.copy(full.pos);
+    const br = Math.sin(t * 1.7) * 0.015;
     rot('hips', 0, 0, 0, 0.2); rot('spine', 0, 0, 0, 0.2);
     rot('chest', br, 0, 0, 0.4); rot('upperChest', br * 0.5, 0, 0, 0.4);
-    const yaw = sl ? 0.3 : P.yaw, pitch = sl ? -0.05 : P.pitch, roll = sl ? 0.12 : P.roll, k = sl ? 0.03 : 0.6;
-    rot('neck', pitch * 0.35 - 0.15, yaw * 0.4, roll * 0.35, k);
-    rot('head', pitch * 0.6, yaw * 0.55, roll * 0.6, k);
+    if (full.headQ && now - full.headT < 800) {
+      // head turn relative to your own chest
+      body.updateMatrixWorld(true);
+      _rq.copy(body.quaternion).invert().multiply(full.headQ);
+      _fe.setFromQuaternion(_rq, 'YXZ');
+      const px = clamp(_fe.x, -0.9, 0.9), py = clamp(_fe.y, -1.1, 1.1), pz = clamp(_fe.z, -0.7, 0.7);
+      rot('neck', px * 0.4, py * 0.4, pz * 0.4, 0.5); rot('head', px * 0.6, py * 0.6, pz * 0.6, 0.5);
+    } else {
+      rot('neck', P.pitch * 0.35, P.yaw * 0.35, P.roll * 0.35, 0.3); rot('head', P.pitch * 0.6, P.yaw * 0.55, P.roll * 0.6, 0.3);
+    }
   } else {
     body.quaternion.identity();
     const breath = Math.sin(t * 1.7) * 0.018;
@@ -521,15 +512,15 @@ function drive(t) {
   faceCenter(_F);
   SIDES.forEach(s => {
     const h = hands[s], lb = limbs[s];
-    const live = opt.body && !sl && h.c && now - h.t < 500 && h.hits >= 3;
-    const armBody = lying && opt.body && !sl && lb.armVis && now - lb.t < 700;
-    rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (live && !lying ? clamp((h.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
+    const live = opt.body && h.c && now - h.t < 500 && h.hits >= 3;
+    const armBody = whole && opt.body && lb.armVis && now - lb.t < 700;
+    rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (live && !whole ? clamp((h.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (armBody) {
       // whole body in view: copy your arm straight from the body tracker
       aimB(s + 'UpperArm', l2w(lb.up), l2w(lb.low), FWD, 0.45);
       aim(s + 'LowerArm', l2w(lb.low), 0.45);
-      aim(s + 'Hand', l2w(lb.low), 0.3);
-    } else if (live) {
+      aim(s + 'Hand', l2w(lb.hand || lb.low), 0.3);
+    } else if (live && !whole) {
       // where your hand is next to your face on camera = where her hand goes next to her face
       const near = clamp(1 - Math.hypot(h.ox, h.oy) / 1.6, 0, 1);
       // anime faces are short below the eyes and tall above them
@@ -539,44 +530,36 @@ function drive(t) {
       const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
       const hd = s2w(h.dir), pm = s2w(h.palm);
       _H.addScaledVector(_D.copy(hd).normalize(), -palmLen);
-      if (!lying) {
+      {
         // keep the hand inside the shot, like it is inside your camera picture
         const hw = (view.zoom * view.a) / 2 - faceW * 0.5, hh = view.zoom / 2 - faceW * 0.6;
         _H.x = clamp(_H.x, -hw, hw); _H.y = Math.min(_H.y, view.y + hh);
       }
       reach(s, _H, hd, pm, 0.45);
     } else {
-      const R = lying ? REST_LIE[s] : REST_ARM[s], cv = v => lying ? l2w(v) : v, k = sl ? 0.04 : 0.1;
+      const R = whole ? REST_STAND[s] : REST_ARM[s], cv = v => whole ? l2w(v) : v, k = 0.1;
       aim(s + 'UpperArm', cv(R.up), k); aim(s + 'LowerArm', cv(R.low), k); aim(s + 'Hand', cv(R.hand), k);
     }
     FINGERS.forEach(f => SEG(f).forEach((g, i) => {
       const c = live ? h.c[f][i] : (f === 'Thumb' ? 0.2 : 0.25 + i * 0.1);
       curl(s + f + g, clamp(c, 0, 1.7) * (f === 'Thumb' ? 0.6 : 1), live ? 0.45 : 0.08);
     }));
-    // legs: copied when lying without the blanket and your legs are in view, otherwise relaxed and straight
-    const legs = lying && opt.body && !opt.blanket && !sl && lb.legVis && now - lb.t < 700;
+    // legs: copied in full body mode when your legs are in view, otherwise relaxed and straight
+    const legs = whole && opt.body && lb.legVis && now - lb.t < 700;
     const RL = REST_LEG[s], kl = legs ? 0.4 : 0.1;
     aimB(s + 'UpperLeg', l2w(legs ? lb.thigh : RL.thigh), l2w(legs ? lb.shin : RL.shin), BACK, kl);
     aim(s + 'LowerLeg', l2w(legs ? lb.shin : RL.shin), kl);
   });
 
   // expressions
-  if (wasAsleep && !sl) for (const n in E) if (/blink/i.test(n)) E[n] = 0;
-  wasAsleep = sl;
-  if (sl) {
-    for (const n in E) E[n] = 0;
-    // close the eyes once: with the 52-shape face on perfect-sync models, with the basic blink on others
-    if (arkit.length >= 20) { for (const [std, a] of arkit) if (std.startsWith('eyeBlink')) E[a] = 1; setPreset({}); }
-    else setPreset({ blinkLeft: 1, blinkRight: 1 });
-  }
   const em = vrm.expressionManager;
   if (em) {
     for (const n in E) {
-      ES[n] = (ES[n] ?? 0) + ((E[n] || 0) - (ES[n] ?? 0)) * (/blink/i.test(n) ? (sl ? 0.08 : 0.7) : 0.45);
+      ES[n] = (ES[n] ?? 0) + ((E[n] || 0) - (ES[n] ?? 0)) * (/blink/i.test(n) ? 0.7 : 0.45);
       em.setValue(n, clamp(ES[n], 0, 1));
     }
   }
-  if (vrm.lookAt) { vrm.lookAt.yaw = sl ? 0 : P.gx * 22; vrm.lookAt.pitch = sl ? 0 : P.gy * 14; }
+  if (vrm.lookAt) { vrm.lookAt.yaw = P.gx * 22; vrm.lookAt.pitch = P.gy * 14; }
 }
 
 // ---------- demo mode: follow the pointer, blink, talk ----------
@@ -587,12 +570,7 @@ cv.addEventListener('pointermove', e => {
   const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.4;
   T.yaw = x * 1.0; T.pitch = y * 0.7; T.roll = -x * 0.15; T.lean = x * 0.5; T.gx = x * 1.6; T.gy = y * 1.4;
 });
-cv.addEventListener('pointerdown', () => {
-  if (mode !== 'demo') return;
-  const now = performance.now();
-  if (scn === 'bed' && now > wakeUntil) { wakeUntil = now + 6000; return; }
-  talkUntil = now + 1800;
-});
+cv.addEventListener('pointerdown', () => { if (mode === 'demo') talkUntil = performance.now() + 1800; });
 function demo(t) {
   const now = performance.now();
   if (now > nextBlink) { blinkAt = now; nextBlink = now + 2500 + Math.random() * 3000; }
@@ -650,11 +628,11 @@ function track() {
   if (!faceL || vid.readyState < 2 || vid.currentTime === lastT) return;
   lastT = vid.currentTime;
   const ts = performance.now();
-  if (scn === 'bed') {
+  if (scn === 'full') {
     try {
-      if (poseL && opt.body) onPoseBody(poseL.detectForVideo(vid, ts));
+      if (poseL) onPoseBody(poseL.detectForVideo(vid, ts));
       onFace(faceL.detectForVideo(faceInput(), ts));
-      if (opt.body && handL && !faceRot && n % 2 === 0) onHands(handL.detectForVideo(vid, ts));
+      if (opt.body && handL && n % 2 === 0) onHands(handL.detectForVideo(vid, ts));
     } catch (e) { /* skip a bad frame */ }
     n++;
     return;
@@ -683,13 +661,19 @@ function onFace(r) {
     rawHead = { nx: r.faceLandmarks[0][1].x, q: _fq.clone() };
     if (!base || !baseQ) { base = { nx: rawHead.nx }; baseQ = _fq.clone(); }
     if (calib < 20) { base.nx = base.nx * 0.85 + rawHead.nx * 0.15; baseQ.slerp(_fq, 0.15); calib++; }
+    if (scn === 'full') {
+      // the head's real direction in the camera picture: undo the picture turn, then mirror
+      const hq = new THREE.Quaternion().setFromAxisAngle(_t1.set(0, 0, 1), faceRot * Math.PI / 180).multiply(_fq);
+      full.headQ = opt.mirror ? new THREE.Quaternion(hq.x, -hq.y, -hq.z, hq.w) : hq;
+      full.headT = performance.now();
+    }
     // head turn relative to how you held it at recenter
     _rq.copy(baseQ).invert().multiply(_fq);
     _fe.setFromQuaternion(_rq, 'YXZ');
     T.pitch = clamp(_fe.x, -0.8, 0.8);
     T.yaw = clamp(M * _fe.y, -1, 1);
     T.roll = clamp(M * _fe.z, -0.45, 0.45);
-    T.lean = scn === 'bed' ? 0 : clamp((opt.mirror ? -1 : 1) * (rawHead.nx - base.nx) * 2.5, -1, 1);
+    T.lean = scn === 'full' ? 0 : clamp((opt.mirror ? -1 : 1) * (rawHead.nx - base.nx) * 2.5, -1, 1);
   }
 
   {
@@ -698,7 +682,6 @@ function onFace(r) {
   }
   const b = {};
   (r.faceBlendshapes?.[0]?.categories || []).forEach(c => b[c.categoryName] = c.score);
-  eyeC = ((b.eyeBlinkLeft || 0) + (b.eyeBlinkRight || 0)) / 2;
   // mirror: the user's left side drives the avatar's right side
   const src = name => opt.mirror ? name.replace(/Left|Right/, m => m === 'Left' ? 'Right' : 'Left') : name;
   const g = name => b[src(name)] || 0;
@@ -759,54 +742,78 @@ function onPose(r) {
   T.bodyYaw = clamp(sh.yaw - poseBase.yaw, -0.35, 0.35);
 }
 
-// lying down: your limbs measured in your own body frame, so it works whichever way you lie in the picture
-const BIDS = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27 }, R: { sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28 } };
+// full body: your pose measured in your own body frame, so it works standing, sitting, bending or lying
+const BIDS = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28, ix: 20, pk: 18 } };
+const _bm2 = new THREE.Matrix4();
 function onPoseBody(r) {
   const now = performance.now();
-  if (!r.worldLandmarks?.length) { faceRot = 0; T.lieRoll = 0; return; }
+  if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; return; }
   const W = r.worldLandmarks[0], N = r.landmarks[0];
+  pose2D = N;
   const V = i => new THREE.Vector3(W[i].x, -W[i].y, -W[i].z);
   const vis = (...ids) => Math.min(...ids.map(i => N[i].visibility ?? 0));
-  const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
-  if (vis(11, 12, 23, 24) < 0.5) {
-    // only head and shoulders: you hold the phone above you, the picture is already upright
-    faceRot = 0; T.lieRoll = 0;
-    limbs.left.armVis = limbs.right.armVis = limbs.left.legVis = limbs.right.legVis = false;
-    return;
+  const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, mx = opt.mirror ? -1 : 1;
+  if (vis(11, 12) < 0.5) return;
+  const hipsSeen = vis(23, 24) > 0.5;
+  // head direction in the picture: the face tracker gets the picture turned so your face is upright
+  {
+    const bx = hipsSeen ? (N[23].x + N[24].x) / 2 : (N[11].x + N[12].x) / 2 + 0.0001, by = hipsSeen ? (N[23].y + N[24].y) / 2 : (N[11].y + N[12].y) / 2 + 0.3;
+    const th = Math.atan2((N[0].y - by) * vh, (N[0].x - bx) * vw) * 180 / Math.PI;
+    faceRot = ((Math.round((-90 - th) / 90) * 90) % 360 + 360) % 360;
   }
-  const hx = (N[0].x - (N[23].x + N[24].x) / 2) * vw, hy = (N[0].y - (N[23].y + N[24].y) / 2) * vh;
-  const th = Math.atan2(hy, hx) * 180 / Math.PI;
-  faceRot = ((Math.round((-90 - th) / 90) * 90) % 360 + 360) % 360;
+  if (!hipsSeen) return;
   const mid = (a, b) => V(a).add(V(b)).multiplyScalar(0.5);
   const up = mid(11, 12).sub(mid(23, 24)).normalize();
   const lft = V(11).add(V(23)).sub(V(12)).sub(V(24));
   lft.addScaledVector(up, -lft.dot(up)).normalize();
   const fwd = new THREE.Vector3().crossVectors(lft, up);
-  const mx = opt.mirror ? -1 : 1;
+  // her body frame on screen: mirrored, her left is your right
+  const S = v => new THREE.Vector3(mx * v.x, v.y, v.z);
+  const ax = S(opt.mirror ? lft.clone().negate() : lft), ay = S(up), az = S(fwd);
+  full.qT.setFromRotationMatrix(_bm2.makeBasis(ax, ay, az));
+  // size and place: your torso in the picture sets the zoom, your hips set where she stands
+  const P2 = i => ({ x: N[i].x * vw, y: N[i].y * vh });
+  const ms = { x: (P2(11).x + P2(12).x) / 2, y: (P2(11).y + P2(12).y) / 2 }, mh = { x: (P2(23).x + P2(24).x) / 2, y: (P2(23).y + P2(24).y) / 2 };
+  const torsoPx = Math.max(Math.hypot(ms.x - mh.x, ms.y - mh.y), Math.hypot(P2(11).x - P2(12).x, P2(11).y - P2(12).y) * 1.3);
+  full.zoomT = clamp(torsoLen / (torsoPx / vh), 1.2, 7);
+  const Z = full.zoomT * view.zoom / 0.68;
+  full.posT.set(mx * (mh.x - vw / 2) / vh * Z, -(mh.y - vh / 2) / vh * Z, 0);
+  full.t = now;
+  // limbs in your body frame
   const loc = v => new THREE.Vector3(mx * v.dot(lft), v.dot(up), v.dot(fwd));
   const map = opt.mirror ? { left: BIDS.R, right: BIDS.L } : { left: BIDS.L, right: BIDS.R };
   for (const s of SIDES) {
     const u = map[s], prev = limbs[s], cont = now - prev.t < 700;
-    const sm = (o, nw) => o && cont ? o.lerp(nw, 0.5) : nw;
-    const prevUp = prev.up && prev.up.clone(), prevLow = prev.low && prev.low.clone();
+    const sm = (o, nw) => o && cont ? o.lerp(nw, 0.55) : nw;
     limbs[s] = {
       t: now,
       armVis: vis(u.el, u.wr) > (prev.armVis ? 0.35 : 0.55),
       legVis: vis(u.kn, u.an) > (prev.legVis ? 0.35 : 0.55),
       up: sm(prev.up, loc(V(u.el).sub(V(u.sh)))), low: sm(prev.low, loc(V(u.wr).sub(V(u.el)))),
+      hand: sm(prev.hand, loc(V(u.ix).add(V(u.pk)).multiplyScalar(0.5).sub(V(u.wr)))),
       thigh: sm(prev.thigh, loc(V(u.kn).sub(V(u.hp)))), shin: sm(prev.shin, loc(V(u.an).sub(V(u.kn))))
     };
-    const L = limbs[s];
-    if (cont && prevUp && L.armVis && prevUp.distanceTo(L.up) + prevLow.distanceTo(L.low) > 0.04) lastMoveT = now;
   }
-  // on your back = chest to the ceiling; turned on a side = chest toward or away from the phone
-  T.lieRoll = clamp(Math.atan2(mx * fwd.z, Math.max(0.15, fwd.y)), -1.2, 1.2);
 }
 
 const angle = (a, b, c) => { const u = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), v = new THREE.Vector3(c.x - b.x, c.y - b.y, c.z - b.z); return u.angleTo(v); };
 const CHAIN = { Thumb: [1, 2, 3, 4], Index: [5, 6, 7, 8], Middle: [9, 10, 11, 12], Ring: [13, 14, 15, 16], Little: [17, 18, 19, 20] };
 function onHands(r) {
   const now = performance.now();
+  if (scn === 'full') {
+    if (!pose2D) return;
+    (r.landmarks || []).forEach((lm, i) => {
+      const w = r.worldLandmarks?.[i] || lm;
+      const d = j => Math.hypot(pose2D[j].x - lm[0].x, pose2D[j].y - lm[0].y);
+      const userRight = d(16) < d(15);
+      const side = userRight === opt.mirror ? 'left' : 'right';
+      const c = {};
+      for (const fg of FINGERS) { const ch = CHAIN[fg], p = [w[0], ...ch.map(j => w[j])]; c[fg] = [angle(p[0], p[1], p[2]) * (fg === 'Thumb' ? 0.5 : 1), angle(p[1], p[2], p[3]), angle(p[2], p[3], p[4])]; }
+      const prev = hands[side], cont = prev.c && now - prev.t < 500;
+      hands[side] = { ...prev, t: now, hits: cont ? (prev.hits || 0) + 1 : 1, c };
+    });
+    return;
+  }
   if (!faceRef || now - faceRef.t > 1500) return;
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, mx = opt.mirror ? -1 : 1;
   const found = [];
@@ -913,32 +920,27 @@ function loop() {
   }
   renderer.render(scene, view.flat ? oc : pc);
 }
-let prevBg = 'g';
 function setScene(s) {
   if (s === scn) return;
   scn = s;
-  $('#sc-desk').classList.toggle('on', s === 'desk'); $('#sc-bed').classList.toggle('on', s === 'bed');
-  if (s === 'bed') { prevBg = stage.dataset.c; stage.dataset.c = 'bed'; }
-  else { if (stage.dataset.c === 'bed') window.setBg?.(prevBg || curChar); faceRot = 0; T.lieRoll = 0; }
-  bed.visible = s === 'bed';
+  $('#sc-desk').classList.toggle('on', s === 'desk'); $('#sc-full').classList.toggle('on', s === 'full');
+  stage.dataset.m = s;
+  if (s !== 'full') faceRot = 0;
   limbs.left.armVis = limbs.right.armVis = limbs.left.legVis = limbs.right.legVis = false;
-  base = null; baseQ = null; calib = 0;
+  base = null; baseQ = null; calib = 0; full.t = 0;
   placeBody(); cam();
-  say(s === 'bed'
-    ? 'Lying down. Hold the phone above your face like a selfie, or prop it beside the bed so your whole body shows. Keep your eyes closed for a few seconds and she falls asleep. Tap her to wake her up in demo mode.'
-    : 'Back at the desk.');
+  say(s === 'full'
+    ? 'Full body: prop the phone 2 to 3 metres away so you show from head to feet. Stand, sit, bend, lie down or exercise, and she copies you.'
+    : 'Upper body: sit close with your face and shoulders in view.');
 }
 $('#sc-desk').onclick = () => setScene('desk');
-$('#sc-bed').onclick = () => setScene('bed');
-['g', 'b', 'gs'].forEach(k => $('#bg-' + k).addEventListener('click', () => { if (scn === 'bed') { prevBg = k; setScene('desk'); } }));
-$('#oblk').onchange = e => { opt.blanket = e.target.checked; placeBody(); };
+$('#sc-full').onclick = () => setScene('full');
 function pickChar(c, first) {
   if (!CHARS[c]) c = 'g';
   curChar = c;
   $('#ch-g').classList.toggle('on', c === 'g'); $('#ch-b').classList.toggle('on', c === 'b');
   try { localStorage.setItem('am3-ch', c); } catch (e) { }
-  if (!first && !['gs', 'bed'].includes($('#stage').dataset.c)) window.setBg?.(c);
-  if (scn === 'bed') prevBg = c;
+  if (!first && $('#stage').dataset.c !== 'gs') window.setBg?.(c);
   loadVRM(CHARS[c].url, CHARS[c].label);
 }
 $('#ch-g').onclick = () => pickChar('g');
