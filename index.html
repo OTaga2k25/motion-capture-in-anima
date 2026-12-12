@@ -290,11 +290,13 @@ function setupRig() {
   const p = new THREE.Vector3();
   (rig.head || vrm.scene).getWorldPosition(p);
   headY = p.y;
-  faceW = 0.15;
-  if (rig.leftEye && rig.rightEye) {
+  // face width of the avatar: from the eyes when they sit apart like real eyes, otherwise from the shoulders
+  {
     const a = new THREE.Vector3(), b = new THREE.Vector3();
-    rig.leftEye.getWorldPosition(a); rig.rightEye.getWorldPosition(b);
-    faceW = clamp(a.distanceTo(b) * 2.3, 0.1, 0.3);
+    let eyeD = 0, shD = 0.22;
+    if (rig.leftEye && rig.rightEye) { rig.leftEye.getWorldPosition(a); rig.rightEye.getWorldPosition(b); eyeD = a.distanceTo(b); }
+    if (rig.leftUpperArm && rig.rightUpperArm) { rig.leftUpperArm.getWorldPosition(a); rig.rightUpperArm.getWorldPosition(b); shD = a.distanceTo(b); }
+    faceW = clamp(eyeD > 0.045 ? eyeD * 2.3 : shD * 0.6, 0.09, 0.3);
   }
   frame();
   for (const k in E) delete E[k];
@@ -360,9 +362,12 @@ function curl(name, ang, s) {
 }
 const FWD = new THREE.Vector3(0, 0, 1);
 const _F = new THREE.Vector3(), _H = new THREE.Vector3(), _D = new THREE.Vector3(), _S = new THREE.Vector3(), _E2 = new THREE.Vector3(), _st = new THREE.Vector3(), _pl = new THREE.Vector3(), _t1 = new THREE.Vector3();
+// a point on the front of the avatar's face at eye level, following the head as it turns
+const _hq = new THREE.Quaternion();
 function faceCenter(out) {
   if (rig.leftEye && rig.rightEye) { rig.leftEye.getWorldPosition(out); rig.rightEye.getWorldPosition(_t1); out.add(_t1).multiplyScalar(0.5); }
-  else if (rig.head) { rig.head.getWorldPosition(out); out.y += faceW * 0.5; out.z += faceW * 0.4; }
+  else if (rig.head) { rig.head.getWorldPosition(out); out.y += faceW * 0.5; }
+  if (rig.head) { rig.head.getWorldQuaternion(_hq); out.addScaledVector(_t1.set(0, 0, flip).applyQuaternion(_hq), faceW * 0.55); }
 }
 // two-bone arm: put the wrist on the target, elbow pointing down and out
 function reach(s, target, handDir, palm, k) {
@@ -404,14 +409,18 @@ function drive(t) {
   faceCenter(_F);
   SIDES.forEach(s => {
     const h = hands[s], R = REST_ARM[s];
-    const live = opt.body && h.c && now - h.t < 300 && h.hits >= 3;
+    const live = opt.body && h.c && now - h.t < 500 && h.hits >= 3;
     rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (live ? clamp((h.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (live) {
       vrm.scene.updateMatrixWorld(true);
       // where your hand is next to your face on camera = where her hand goes next to her face
       const near = clamp(1 - Math.hypot(h.ox, h.oy) / 1.6, 0, 1);
-      _H.set(_F.x + h.ox * faceW, _F.y + h.oy * faceW, _F.z + faceW * (0.55 + 0.8 * near + clamp((h.sc - 0.9) * 0.8, 0, 0.6)));
-      _H.addScaledVector(_D.copy(h.dir).normalize(), -faceW * 0.3);
+      // anime faces are short below the eyes and tall above them
+      const oy = h.oy * (h.oy > 0 ? 1.15 : 0.75);
+      _H.set(_F.x + h.ox * faceW, _F.y + oy * faceW, _F.z + faceW * (0.2 + 0.7 * near + clamp((h.sc - 0.9) * 0.8, 0, 0.6)));
+      // your palm centre was measured, the arm reaches with the wrist: step back by the avatar's own palm length
+      const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
+      _H.addScaledVector(_D.copy(h.dir).normalize(), -palmLen);
       reach(s, _H, h.dir, h.palm, 0.45);
     } else {
       aim(s + 'UpperArm', R.up, 0.1);
@@ -603,8 +612,13 @@ function onHands(r) {
   });
   // mirrored: your right hand is the avatar's left (right side of the screen)
   found.forEach(f => f.side = (f.userRight === opt.mirror) ? 'left' : 'right');
-  if (found.length === 2 && found[0].side === found[1].side) {
-    found.sort((a, b) => b.ox - a.ox); found[0].side = 'left'; found[1].side = 'right';
+  if (found.length === 2) {
+    if (found[0].side === found[1].side) { found.sort((a, b) => b.ox - a.ox); found[0].side = 'left'; found[1].side = 'right'; }
+  } else if (found.length === 1) {
+    // the tracker's left/right label can flicker: a hand that is where a tracked hand just was stays that hand
+    const f = found[0], gap = s => hands[s].c && now - hands[s].t < 400 ? Math.hypot(hands[s].ox - f.ox, hands[s].oy - f.oy) : 99;
+    const gl = gap('left'), gr = gap('right');
+    if (Math.min(gl, gr) < 0.8) f.side = gl <= gr ? 'left' : 'right';
   }
   for (const f of found) {
     const { lm, w, side } = f;
@@ -620,7 +634,7 @@ function onHands(r) {
       const ch = CHAIN[fg], p = [w[0], ...ch.map(j => w[j])];
       c[fg] = [angle(p[0], p[1], p[2]) * (fg === 'Thumb' ? 0.5 : 1), angle(p[1], p[2], p[3]), angle(p[2], p[3], p[4])];
     }
-    const prev = hands[side], cont = prev.c && now - prev.t < 200;
+    const prev = hands[side], cont = prev.c && now - prev.t < 500;
     const e = (a, b) => cont ? a + (b - a) * 0.55 : b;
     hands[side] = { t: now, hits: cont ? (prev.hits || 0) + 1 : 1, c, dir, palm,
       ox: e(prev.ox, f.ox), oy: e(prev.oy, f.oy), sc: e(prev.sc, f.sc) };
