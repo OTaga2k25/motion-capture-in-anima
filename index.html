@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime mirror 3D</title>
+<meta name="claude:search" content="A face and body motion capture studio that drives a 3D anime avatar (VRM) from your webcam, rendered with toon shading through a flat 2D-style camera in front of an illustrated room. Tracks head, 52 facial expressions, eyes, shoulders, arms and fingers. Similar to a VTuber app.">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff4f7,#1a1020);--ink:light-dark(#3a1d2b,#ffe9f1);--acc:#ff5f93;--soft:light-dark(#ffe3ec,#2c1826)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.b{--bg:light-dark(#eef4ff,#0c1430);--ink:light-dark(#10224d,#e5eeff);--acc:#3f7bff;--soft:light-dark(#dde8ff,#16224a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip;transition:background .4s}
+button,label.btn{font:inherit;font-weight:800;font-size:15px;min-height:44px;padding:0 15px;border-radius:22px;border:2px solid var(--acc);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on,button.main{background:var(--acc);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:760px;margin:0 auto;padding:14px 16px 8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+#stage{position:relative;width:min(100%,760px,calc(78vh * .8));aspect-ratio:4/5;margin:0 auto;overflow:hidden;background:#00b140}
+@media(min-width:780px){#stage{border-radius:24px}}
+#stage>svg,#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv{touch-action:none}
+#fg{pointer-events:none}
+#pv{position:absolute;right:10px;top:10px;width:30%;max-width:170px;aspect-ratio:4/3;object-fit:cover;border-radius:14px;border:3px solid #fff;transform:scaleX(-1);background:#000;display:none;box-shadow:0 4px 16px #0006;z-index:2}
+#pv.show{display:block}
+#load{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:#fffd;color:#3a1d2b;padding:10px 18px;border-radius:20px;font-weight:800;z-index:3;text-align:center;max-width:80%}
+#load:empty{display:none}
+.tw{animation:tw 2.4s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.45}to{opacity:1}}
+#stage[data-c=g] .boy,#stage[data-c=b] .girl,#stage[data-c=gs] .girl,#stage[data-c=gs] .boy{display:none}
+</style>
+<header>
+  <h1>Anime mirror 3D</h1>
+  <div class="chips" role="group" aria-label="Background">
+    <button id="bg-g" class="on">Pink room</button>
+    <button id="bg-b">Blue room</button>
+    <button id="bg-gs">Green screen</button>
+  </div>
+</header>
+
+<div id="stage" data-c="g">
+<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+  <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdbe6"/><stop offset="1" stop-color="#f4a9c0"/></linearGradient>
+  <linearGradient id="wb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d74e0"/><stop offset="1" stop-color="#16327c"/></linearGradient>
+  <radialGradient id="irisG" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#e8a06a"/><stop offset=".6" stop-color="#8a4325"/><stop offset="1" stop-color="#3e1a10"/></radialGradient>
+  <radialGradient id="irisB" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#8fd0ff"/><stop offset=".6" stop-color="#2a5bc9"/><stop offset="1" stop-color="#0d1d55"/></radialGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#fff6c8" stop-opacity=".9"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glowB"><stop offset="0" stop-color="#7fe8ff" stop-opacity=".9"/><stop offset="1" stop-color="#7fe8ff" stop-opacity="0"/></radialGradient>
+  <pattern id="fl" width="26" height="26" patternUnits="userSpaceOnUse"><rect width="26" height="26" fill="#f7bfd0"/><g fill="#fff" opacity=".75"><circle cx="6" cy="4" r="2.4"/><circle cx="9" cy="7" r="2.4"/><circle cx="3" cy="7" r="2.4"/><circle cx="6" cy="10" r="2.4"/></g><circle cx="6" cy="7" r="1.6" fill="#f07a9e"/><g fill="#fff" opacity=".6"><circle cx="19" cy="17" r="2"/><circle cx="22" cy="20" r="2"/><circle cx="16" cy="20" r="2"/><circle cx="19" cy="23" r="2"/></g></pattern>
+  <clipPath id="cE"><ellipse rx="19" ry="23"/></clipPath>
+</defs>
+<!-- pink room -->
+<g class="girl">
+  <rect width="400" height="500" fill="url(#wg)"/>
+  <g><rect x="20" y="112" width="72" height="88" rx="4" fill="#fff" stroke="#eaa0b8" stroke-width="4"/>
+    <g transform="translate(56 156)"><circle r="9" cy="-10" fill="#f9a8c2"/><circle r="9" cx="10" fill="#f9a8c2"/><circle r="9" cx="-10" fill="#f9a8c2"/><circle r="9" cy="10" fill="#f9a8c2"/><circle r="6" fill="#ffd36e"/><path d="M0 18v18" stroke="#7aa35b" stroke-width="3"/></g>
+    <rect x="28" y="218" width="56" height="56" rx="4" fill="#fff" stroke="#eaa0b8" stroke-width="4"/>
+    <g transform="translate(56 246)" fill="#f48fb0"><circle r="6" cy="-7"/><circle r="6" cx="7"/><circle r="6" cx="-7"/><circle r="6" cy="7"/><circle r="4" fill="#fff3b0"/></g>
+  </g>
+  <rect x="282" y="160" width="118" height="9" rx="2" fill="#fff"/>
+  <g id="booksG"></g>
+  <g transform="translate(372 160)"><path d="M-10 0h20l-3 -16h-14z" fill="#f3d6c4"/><circle cy="-24" r="7" fill="#ff8fb3"/><circle cx="-8" cy="-20" r="5" fill="#ffc1d4"/><circle cx="8" cy="-20" r="5" fill="#ffc1d4"/></g>
+  <path d="M-5 44Q50 76 100 50T200 50T300 50T405 42" fill="none" stroke="#6f8a52" stroke-width="2"/>
+  <g id="vines"></g>
+  <g id="lights"></g>
+</g>
+
+<!-- blue room -->
+<g class="boy">
+  <rect width="400" height="500" fill="url(#wb)"/>
+  <rect y="0" width="400" height="6" fill="#7fe8ff" opacity=".8"/><rect y="0" width="400" height="26" fill="url(#glowB)" opacity=".25"/>
+  <g transform="translate(18 56)"><rect width="84" height="104" rx="3" fill="#0f2560" stroke="#e8f0ff" stroke-width="4"/>
+    <circle cx="42" cy="64" r="18" fill="#ff8a2b"/><path d="M24 64h36M42 46v36M29 51q13 13 0 26M55 51q-13 13 0 26" stroke="#7a3300" stroke-width="2" fill="none"/>
+    <path d="M22 22h40M28 22l6 16h16l6-16" stroke="#e8f0ff" stroke-width="3" fill="none"/></g>
+  <g transform="translate(24 186)"><rect width="74" height="96" rx="3" fill="#0f2560" stroke="#e8f0ff" stroke-width="4"/>
+    <path d="M18 20l8-6h22l8 6v58h-38z" fill="#e8f0ff"/><path d="M28 14q9 10 18 0" fill="none" stroke="#2a5bc9" stroke-width="3"/>
+    <text x="37" y="62" text-anchor="middle" font-size="24" font-weight="800" fill="#2a5bc9" font-family="M PLUS Rounded 1c,sans-serif">14</text></g>
+  <g transform="translate(302 52)"><rect width="82" height="88" rx="3" fill="#0f2560" stroke="#e8f0ff" stroke-width="4"/>
+    <path d="M22 54v-10a19 19 0 0 1 38 0v10" fill="none" stroke="#e8f0ff" stroke-width="5"/><rect x="16" y="50" width="12" height="20" rx="5" fill="#e8f0ff"/><rect x="54" y="50" width="12" height="20" rx="5" fill="#e8f0ff"/></g>
+  <rect x="290" y="208" width="110" height="9" rx="2" fill="#d9c4a8"/>
+  <rect x="290" y="214" width="110" height="10" fill="url(#glowB)" opacity=".6"/>
+  <g transform="translate(318 186)"><circle r="21" fill="#ff8a2b"/><path d="M-21 0h42M0-21v42M-14-15q12 15 0 30M14-15q-12 15 0 30" stroke="#7a3300" stroke-width="2" fill="none"/></g>
+  <g transform="translate(366 208)"><path d="M-14-40h28q0 22-14 26q-14-4-14-26z" fill="#ffcc3d"/><path d="M-4-14h8v8h-8zM-10-6h20v6h-20z" fill="#e0a412"/></g>
+  <g id="plant"></g>
+</g>
+
+
+</svg>
+<canvas id="cv" aria-label="3D anime avatar that copies your face and body"></canvas>
+<svg id="fg" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<!-- desk -->
+<g class="girl"><rect x="-5" y="380" width="410" height="16" rx="3" fill="#f3e3d6"/><rect y="396" width="400" height="104" fill="#e7c9b8"/></g>
+<g class="boy"><rect x="-5" y="380" width="410" height="16" rx="3" fill="#d8bf9e"/><rect y="396" width="400" height="104" fill="#1b2d63"/><rect y="396" width="400" height="5" fill="#7fe8ff" opacity=".7"/></g>
+<g id="lap">
+  <path d="M150 384L156 322H244L250 384Z" class="girl" fill="#dcdfe6" stroke="#b8bcc6" stroke-width="2"/>
+  <path d="M150 384L156 322H244L250 384Z" class="boy" fill="#1a2550" stroke="#0c1433" stroke-width="2"/>
+  <g class="girl" transform="translate(200 352)" fill="#ffb3cc"><path id="lg1" d="M0 4C-6-6-16 0-8 8L0 14L8 8C16 0 6-6 0 4Z"/></g>
+  <path class="boy" id="lg2" d="M186 344L200 362L214 344L200 352Z" fill="#7fe8ff"/>
+</g>
+<g class="girl">
+  <g transform="translate(320 380)"><ellipse rx="16" ry="4" fill="#fff"/><path d="M0 0L-14-70L8-96" stroke="#fff" stroke-width="4" fill="none"/><path d="M-4-104L26-96L18-74Z" fill="#fff"/><circle cx="18" cy="-80" r="36" fill="url(#glow)" class="tw"/></g>
+  <g transform="translate(356 380)"><path d="M-10 0h20l4-28q-14-6-28 0z" fill="#ffffffcc" stroke="#f0c3d2"/><g id="vase"></g></g>
+  <g transform="translate(276 380)"><rect x="-11" y="-22" width="22" height="22" rx="4" fill="#fff"/><path d="M11-16q8 0 8 6t-8 6" fill="none" stroke="#fff" stroke-width="3"/><circle cy="-11" r="5" fill="#f9a8c2"/></g>
+  <g transform="translate(96 380)"><rect x="-10" y="-24" width="20" height="24" rx="3" fill="#ffc6d8"/><path d="M-5-24l-3-14M0-24v-18M5-24l4-14" stroke="#7a5a6a" stroke-width="2.5"/></g>
+  <g transform="translate(52 380)"><rect x="-26" y="-8" width="52" height="8" rx="2" fill="#f48fb0"/><rect x="-24" y="-16" width="48" height="8" rx="2" fill="#fff"/><rect x="-27" y="-24" width="50" height="8" rx="2" fill="#c9a4e8"/></g>
+</g>
+<g class="boy">
+  <g transform="translate(292 380)"><rect x="-11" y="-56" width="22" height="56" rx="7" fill="#2d63d8"/><rect x="-8" y="-64" width="16" height="10" rx="3" fill="#111a3a"/><rect x="-11" y="-36" width="22" height="6" fill="#7fe8ff"/></g>
+  <g transform="translate(100 380)"><rect x="-10" y="-24" width="20" height="24" rx="3" fill="#111a3a"/><path d="M-5-24l-3-14M0-24v-18M5-24l4-14" stroke="#c9d6f5" stroke-width="2.5"/></g>
+  <g transform="translate(52 380)"><rect x="-26" y="-8" width="52" height="8" rx="2" fill="#ff8a2b"/><rect x="-24" y="-16" width="48" height="8" rx="2" fill="#e8f0ff"/><rect x="-27" y="-24" width="50" height="8" rx="2" fill="#3fbf8f"/></g>
+</g>
+
+</svg>
+<video id="pv" playsinline muted></video>
+<div id="load">Loading 3D engine…</div>
+</div>
+
+<style>
+#msg{max-width:760px;margin:0 auto;padding:10px 16px 0;font-size:15px;min-height:2.6em}
+.bar{max-width:760px;margin:0 auto;padding:8px 16px 8px;display:flex;flex-wrap:wrap;gap:10px}
+.bar input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.set{max-width:760px;margin:0 auto 28px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;border-top:2px solid var(--soft)}
+.set label{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800;font-size:15px}
+.set input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.set input[type=range]{width:140px;accent-color:var(--acc)}
+#meta{max-width:760px;margin:0 auto;padding:0 16px 24px;font-size:13px;opacity:.75}
+</style>
+<p id="msg" aria-live="polite">Move your finger or mouse over the scene and the avatar looks at it. Press Start camera for full face and body tracking.</p>
+<div class="bar">
+  <button id="cam" class="main">Start camera</button>
+  <label class="btn">Use a selfie video<input id="vf" type="file" accept="video/*"></label>
+  <label class="btn">Load my VRM avatar<input id="mf" type="file" accept=".vrm"></label>
+  <button id="rc">Recenter</button>
+  <button id="pvb">Show camera</button>
+</div>
+<div class="set">
+  <label><input type="checkbox" id="o2d" checked> Flat 2D camera</label>
+  <label><input type="checkbox" id="omir" checked> Mirror me</label>
+  <label><input type="checkbox" id="obody" checked> Arms and fingers</label>
+  <label>Zoom <input type="range" id="ozoom" min="0.35" max="1.4" step="0.01" value="0.68"></label>
+</div>
+<p id="meta"></p>
+
+<script>
+{
+// 2D room decorations (no libraries needed)
+const $=s=>document.querySelector(s);
+$('#booksG').innerHTML=[[290,'#f48fb0',30],[300,'#fff',34],[310,'#c9a4e8',28],[320,'#ffd36e',32],[330,'#e46a8e',36],[341,'#a9d4f0',30]].map(([x,c,h])=>`<rect x="${x}" y="${160-h}" width="9" height="${h}" rx="1.5" fill="${c}" stroke="#0001"/>`).join('');
+let L='';for(let i=0;i<14;i++){const x=10+i*29,y=46+Math.sin(i*1.3)*7+6;L+=`<circle cx="${x}" cy="${y}" r="9" fill="url(#glow)" class="tw" style="animation-delay:${(i%5)*.4}s"/><circle cx="${x}" cy="${y}" r="2.6" fill="#fff8d0"/>`}
+$('#lights').innerHTML=L;
+let V='';for(let i=0;i<22;i++){const x=i*19,y=30+Math.sin(i)*12,r=i*47%360;V+=`<ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="${i%2?'#86b062':'#a5c97c'}" transform="rotate(${r} ${x} ${y})"/>`;if(i%4==1)V+=`<path d="M${x} ${y}q4 30-4 ${50+i%3*20}" stroke="#7aa35b" stroke-width="2" fill="none"/><ellipse cx="${x-3}" cy="${y+40+i%3*20}" rx="6" ry="3" fill="#a5c97c"/>`}
+$('#vines').innerHTML=V;
+$('#vase').innerHTML=[[-8,-40,'#ff8fb3'],[6,-44,'#fff'],[0,-54,'#ffc1d4'],[12,-34,'#ff8fb3'],[-12,-30,'#ffc1d4']].map(([x,y,c])=>`<path d="M0-26L${x} ${y}" stroke="#7aa35b" stroke-width="2"/><circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#ec8aaa"/>`).join('');
+let Pl='<path d="M340 208q-6 30 4 70M352 208q4 40-6 90" stroke="#4b8f4a" stroke-width="2" fill="none"/>';for(let i=0;i<9;i++){const x=340+(i%2?-4:8)+(i>4?6:0),y=222+i*9;Pl+=`<ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="#5fb85a" transform="rotate(${i%2?40:-30} ${x} ${y})"/>`}
+$('#plant').innerHTML=Pl;
+const setBg=c=>{$('#stage').dataset.c=c;document.body.classList.toggle('b',c=='b');['g','b','gs'].forEach(k=>$('#bg-'+k).classList.toggle('on',k==c));try{localStorage.setItem('am3-bg',c)}catch(e){}};
+['g','b','gs'].forEach(k=>$('#bg-'+k).onclick=()=>setBg(k));
+try{const c=localStorage.getItem('am3-bg');if(c)setBg(c)}catch(e){}
+setTimeout(()=>{if($('#load').textContent=='Loading 3D engine…')$('#load').textContent='The 3D engine did not load. Check your internet connection, then reload. It does not run inside the chat preview.'},20000);
+}
+</script>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
+  "@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3/lib/three-vrm.module.min.js"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const $ = s => document.querySelector(s);
+const SAMPLE = 'https://cdn.jsdelivr.net/gh/pixiv/three-vrm@52e006029a3180f004a3fcbcdbfe2cb8ee193d89/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm';
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELS = 'https://storage.googleapis.com/mediapipe-models/';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const say = t => $('#msg').textContent = t;
+const loading = t => $('#load').textContent = t;
+
+// ---------- renderer and the "2D" camera ----------
+const stage = $('#stage'), cv = $('#cv'), vid = $('#pv');
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const sun = new THREE.DirectionalLight(0xffffff, Math.PI * 0.85);
+sun.position.set(0.6, 1.4, 2.2);
+scene.add(sun, new THREE.AmbientLight(0xffffff, 0.45));
+const oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 30);
+const pc = new THREE.PerspectiveCamera(20, 1, 0.05, 60);
+const view = { flat: true, zoom: 0.68, y: 1.3 };
+function frame() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  const a = w / h, z = view.zoom;
+  Object.assign(oc, { top: z / 2, bottom: -z / 2, left: -z * a / 2, right: z * a / 2 });
+  oc.position.set(0, view.y, 6); oc.lookAt(0, view.y, 0); oc.updateProjectionMatrix();
+  const d = (z / 2) / Math.tan(THREE.MathUtils.degToRad(pc.fov / 2));
+  pc.aspect = a; pc.position.set(0, view.y, d); pc.lookAt(0, view.y, 0); pc.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(frame); ro.observe(stage);
+
+// ---------- avatar ----------
+const loader = new GLTFLoader();
+loader.register(p => new VRMLoaderPlugin(p));
+let vrm = null, rig = {}, rest = {}, flip = 1, arkit = [], hasPreset = new Set(), headY = 1.4;
+const SIDES = ['left', 'right'];
+const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
+const SEG = f => f === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+const ARKIT = 'browDownLeft browDownRight browInnerUp browOuterUpLeft browOuterUpRight cheekPuff cheekSquintLeft cheekSquintRight eyeBlinkLeft eyeBlinkRight eyeLookDownLeft eyeLookDownRight eyeLookInLeft eyeLookInRight eyeLookOutLeft eyeLookOutRight eyeLookUpLeft eyeLookUpRight eyeSquintLeft eyeSquintRight eyeWideLeft eyeWideRight jawForward jawLeft jawOpen jawRight mouthClose mouthDimpleLeft mouthDimpleRight mouthFrownLeft mouthFrownRight mouthFunnel mouthLeft mouthLowerDownLeft mouthLowerDownRight mouthPressLeft mouthPressRight mouthPucker mouthRight mouthRollLower mouthRollUpper mouthShrugLower mouthShrugUpper mouthSmileLeft mouthSmileRight mouthStretchLeft mouthStretchRight mouthUpperUpLeft mouthUpperUpRight noseSneerLeft noseSneerRight tongueOut'.split(' ');
+const PRESETS = ['blinkLeft', 'blinkRight', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy', 'relaxed', 'surprised', 'angry', 'sad'];
+
+async function loadVRM(url, label) {
+  loading(`Loading ${label}…`);
+  try {
+    const gltf = await loader.loadAsync(url, e => loading(e.total
+      ? `Loading ${label}… ${Math.round(e.loaded / e.total * 100)}%`
+      : `Loading ${label}… ${(e.loaded / 1048576).toFixed(1)} MB`));
+    const v = gltf.userData.vrm;
+    if (!v) throw new Error('that file is not a VRM avatar');
+    VRMUtils.removeUnnecessaryVertices(gltf.scene);
+    (VRMUtils.combineSkeletons || VRMUtils.removeUnnecessaryJoints)?.(gltf.scene);
+    VRMUtils.rotateVRM0(v);
+    v.scene.traverse(o => { o.frustumCulled = false; });
+    if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); }
+    vrm = v; scene.add(vrm.scene);
+    setupRig();
+    const m = vrm.meta || {};
+    const who = m.authors ? m.authors.join(', ') : (m.author || 'unknown');
+    $('#meta').textContent = `Avatar: ${m.name || m.title || label} by ${who}. ` +
+      (arkit.length >= 20 ? `Perfect sync face: ${arkit.length} expression shapes driven directly.` : 'Standard VRM expressions (load a perfect-sync model for full 52-shape faces).');
+    loading('');
+  } catch (e) {
+    loading('');
+    say('Could not load the avatar: ' + (e && e.message || e) + '. Check your internet connection, or load your own .vrm file.');
+  }
+}
+
+function setupRig() {
+  rig = {}; rest = {};
+  flip = vrm.meta?.metaVersion === '0' ? -1 : 1;
+  const B = n => vrm.humanoid.getNormalizedBoneNode(n);
+  const names = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head'];
+  SIDES.forEach(s => {
+    names.push(s + 'Shoulder', s + 'UpperArm', s + 'LowerArm', s + 'Hand');
+    FINGERS.forEach(f => SEG(f).forEach(g => names.push(s + f + g)));
+  });
+  names.forEach(n => { const b = B(n); if (b) rig[n] = b; });
+  const restDir = (n, child) => { const c = rig[child]; if (rig[n] && c && c.position.lengthSq() > 1e-8) rest[n] = c.position.clone().normalize(); };
+  SIDES.forEach(s => {
+    restDir(s + 'UpperArm', s + 'LowerArm');
+    restDir(s + 'LowerArm', s + 'Hand');
+    restDir(s + 'Hand', s + 'MiddleProximal');
+    if (!rest[s + 'Hand'] && rest[s + 'LowerArm']) rest[s + 'Hand'] = rest[s + 'LowerArm'].clone();
+    FINGERS.forEach(f => {
+      const g = SEG(f);
+      restDir(s + f + g[0], s + f + g[1]);
+      restDir(s + f + g[1], s + f + g[2]);
+      if (rest[s + f + g[1]]) rest[s + f + g[2]] = rest[s + f + g[1]].clone();
+    });
+  });
+  // expressions
+  const em = vrm.expressionManager;
+  const have = em ? em.expressions.map(e => e.expressionName) : [];
+  const lower = new Map(have.map(n => [n.toLowerCase(), n]));
+  arkit = ARKIT.filter(n => lower.has(n.toLowerCase())).map(n => [n, lower.get(n.toLowerCase())]);
+  hasPreset = new Set(PRESETS.filter(n => have.includes(n)));
+  if (vrm.lookAt) { vrm.lookAt.target = null; vrm.lookAt.autoUpdate = false; }
+  // frame the bust
+  vrm.scene.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  (rig.head || vrm.scene).getWorldPosition(p);
+  headY = p.y;
+  view.y = headY - view.zoom * 0.1;
+  frame();
+  for (const k in E) delete E[k];
+  for (const k in ES) delete ES[k];
+}
+
+// ---------- tracked state (targets T, smoothed P) ----------
+const T = { yaw: 0, pitch: 0, roll: 0, lean: 0, bodyYaw: 0, bodyRoll: 0, gx: 0, gy: 0 };
+const P = { ...T };
+const E = {}; // expression targets
+const ES = {}; // smoothed expressions
+const arms = { left: { vis: false }, right: { vis: false } };
+const hands = { left: { t: 0, c: null }, right: { t: 0, c: null } };
+const opt = { mirror: true, body: true };
+let mode = 'demo';
+
+// ---------- bone helpers ----------
+const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _v = new THREE.Vector3(), _e = new THREE.Euler();
+function aim(name, dirWorld, s) {
+  const b = rig[name], r = rest[name];
+  if (!b || !r || dirWorld.lengthSq() < 1e-8) return;
+  b.parent.getWorldQuaternion(_p);
+  _v.copy(dirWorld).normalize().applyQuaternion(_p.invert());
+  _q.setFromUnitVectors(r, _v);
+  b.quaternion.slerp(_q, s);
+  b.updateMatrixWorld(true);
+}
+function rot(name, x, y, z, s = 0.5) {
+  const b = rig[name]; if (!b) return;
+  _q.setFromEuler(_e.set(x * flip, y, z * flip));
+  b.quaternion.slerp(_q, s);
+}
+const DOWN = new THREE.Vector3(0, -1, 0), _ax = new THREE.Vector3();
+function curl(name, ang, s) {
+  const b = rig[name], r = rest[name]; if (!b || !r) return;
+  _ax.crossVectors(r, DOWN);
+  if (_ax.lengthSq() < 1e-6) return;
+  _q.setFromAxisAngle(_ax.normalize(), ang);
+  b.quaternion.slerp(_q, s);
+}
+const REST_ARM = {
+  left: { up: new THREE.Vector3(0.22, -1, 0.02), low: new THREE.Vector3(0.05, -0.55, 0.9), hand: new THREE.Vector3(0.02, -0.4, 1) },
+  right: { up: new THREE.Vector3(-0.22, -1, 0.02), low: new THREE.Vector3(-0.05, -0.55, 0.9), hand: new THREE.Vector3(-0.02, -0.4, 1) }
+};
+
+// ---------- apply everything to the avatar each frame ----------
+function drive(t) {
+  const k = 0.35;
+  for (const n in T) P[n] += (T[n] - P[n]) * k;
+  const breath = Math.sin(t * 1.7) * 0.018;
+  rot('hips', 0, P.bodyYaw * 0.3, 0, 0.4);
+  rot('spine', 0.02, P.bodyYaw * 0.3 + P.yaw * 0.08, -P.lean * 0.18 + P.bodyRoll * 0.4, 0.4);
+  rot('chest', breath, P.bodyYaw * 0.3 + P.yaw * 0.08, P.bodyRoll * 0.3, 0.4);
+  rot('upperChest', breath * 0.5, 0, 0, 0.4);
+  rot('neck', P.pitch * 0.35, P.yaw * 0.35, P.roll * 0.35, 0.6);
+  rot('head', P.pitch * 0.6, P.yaw * 0.55, P.roll * 0.6, 0.6);
+  vrm.scene.updateMatrixWorld(true);
+
+  const now = performance.now();
+  SIDES.forEach(s => {
+    const a = arms[s], useT = opt.body && a.vis, R = REST_ARM[s];
+    aim(s + 'UpperArm', useT ? a.up : R.up, useT ? 0.4 : 0.08);
+    aim(s + 'LowerArm', useT ? a.low : R.low, useT ? 0.4 : 0.08);
+    aim(s + 'Hand', useT ? a.hand : R.hand, useT ? 0.3 : 0.08);
+    const h = hands[s], live = opt.body && h.c && now - h.t < 400;
+    FINGERS.forEach(f => SEG(f).forEach((g, i) => {
+      const c = live ? h.c[f][i] : (f === 'Thumb' ? 0.2 : 0.25 + i * 0.1);
+      curl(s + f + g, clamp(c, 0, 1.7) * (f === 'Thumb' ? 0.6 : 1), live ? 0.45 : 0.08);
+    }));
+  });
+
+  // expressions
+  const em = vrm.expressionManager;
+  if (em) {
+    for (const n in E) {
+      ES[n] = (ES[n] ?? 0) + ((E[n] || 0) - (ES[n] ?? 0)) * (/blink/i.test(n) ? 0.7 : 0.45);
+      em.setValue(n, clamp(ES[n], 0, 1));
+    }
+  }
+  if (vrm.lookAt) { vrm.lookAt.yaw = P.gx * 22; vrm.lookAt.pitch = P.gy * 14; }
+}
+
+// ---------- demo mode: follow the pointer, blink, talk ----------
+let nextBlink = 0, blinkAt = -9, talkUntil = 0;
+cv.addEventListener('pointermove', e => {
+  if (mode !== 'demo') return;
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.4;
+  T.yaw = x * 1.0; T.pitch = y * 0.7; T.roll = -x * 0.15; T.lean = x * 0.5; T.gx = x * 1.6; T.gy = y * 1.4;
+});
+cv.addEventListener('pointerdown', () => { if (mode === 'demo') talkUntil = performance.now() + 1800; });
+function demo(t) {
+  const now = performance.now();
+  if (now > nextBlink) { blinkAt = now; nextBlink = now + 2500 + Math.random() * 3000; }
+  const b = (now - blinkAt) / 170, bv = b < 1 ? Math.sin(b * Math.PI) : 0;
+  const talk = now < talkUntil ? Math.abs(Math.sin(now / 90)) * (0.5 + 0.3 * Math.sin(now / 260)) : 0;
+  setPreset({ blinkLeft: bv, blinkRight: bv, aa: talk, oh: talk * 0.3 * (Math.sin(now / 170) > 0.5 ? 1 : 0), relaxed: now < talkUntil ? 0.3 : 0.1 });
+  T.bodyRoll = Math.sin(t * 0.6) * 0.02;
+}
+function setPreset(o) {
+  for (const n of PRESETS) if (hasPreset.has(n)) E[n] = o[n] || 0;
+}
+
+// ---------- MediaPipe tracking ----------
+let faceL = null, poseL = null, handL = null, lastT = -1, n = 0;
+let base = null, calib = 0, rawHead = null, pose2D = null;
+async function loadTrackers() {
+  if (faceL) return;
+  loading('Loading face and body trackers…');
+  let mp;
+  try { mp = await import(MP + '/vision_bundle.mjs'); } catch (e) { mp = await import(MP + '/vision_bundle.js'); }
+  const fs = await mp.FilesetResolver.forVisionTasks(MP + '/wasm');
+  const make = async (Cls, path, extra) => {
+    const o = d => ({ baseOptions: { modelAssetPath: MODELS + path, delegate: d }, runningMode: 'VIDEO', ...extra });
+    try { return await Cls.createFromOptions(fs, o('GPU')); } catch (e) { return await Cls.createFromOptions(fs, o('CPU')); }
+  };
+  faceL = await make(mp.FaceLandmarker, 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+    { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+  loading('Loading body tracker…');
+  try {
+    poseL = await make(mp.PoseLandmarker, 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', { numPoses: 1 });
+    loading('Loading hand tracker…');
+    handL = await make(mp.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', { numHands: 2 });
+  } catch (e) { say('Body tracking could not load, so only the face is tracked.'); }
+  loading('');
+}
+
+function track() {
+  if (!faceL || vid.readyState < 2 || vid.currentTime === lastT) return;
+  lastT = vid.currentTime;
+  const ts = performance.now();
+  try {
+    onFace(faceL.detectForVideo(vid, ts));
+    if (opt.body) {
+      if (n % 2 === 0 && poseL) onPose(poseL.detectForVideo(vid, ts));
+      else if (handL) onHands(handL.detectForVideo(vid, ts));
+    }
+  } catch (e) { /* skip a bad frame */ }
+  n++;
+}
+
+const _m = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fe = new THREE.Euler();
+const ramp = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
+function onFace(r) {
+  if (!r.faceLandmarks?.length) return;
+  const M = opt.mirror ? -1 : 1;
+  if (r.facialTransformationMatrixes?.length) {
+    _m.fromArray(r.facialTransformationMatrixes[0].data);
+    _fq.setFromRotationMatrix(_m);
+    _fe.setFromQuaternion(_fq, 'YXZ');
+    rawHead = { pitch: _fe.x, yaw: _fe.y, roll: _fe.z };
+    if (!base) base = { ...rawHead };
+    if (calib < 20) { for (const k in base) base[k] = base[k] * 0.85 + rawHead[k] * 0.15; calib++; }
+    T.pitch = clamp(rawHead.pitch - base.pitch, -0.8, 0.8);
+    T.yaw = clamp(M * (rawHead.yaw - base.yaw), -1, 1);
+    T.roll = clamp(M * (rawHead.roll - base.roll), -0.6, 0.6);
+  }
+  const nose = r.faceLandmarks[0][1];
+  T.lean = clamp((opt.mirror ? -1 : 1) * (nose.x - 0.5) * 2, -1, 1);
+
+  const b = {};
+  (r.faceBlendshapes?.[0]?.categories || []).forEach(c => b[c.categoryName] = c.score);
+  // mirror: the user's left side drives the avatar's right side
+  const src = name => opt.mirror ? name.replace(/Left|Right/, m => m === 'Left' ? 'Right' : 'Left') : name;
+  const g = name => b[src(name)] || 0;
+  if (arkit.length >= 20) {
+    for (const [std, actual] of arkit) E[actual] = std.startsWith('eyeBlink') ? ramp(g(std), 0.15, 0.6) : g(std);
+  } else {
+    const smile = (g('mouthSmileLeft') + g('mouthSmileRight')) / 2;
+    const aa = ramp(g('jawOpen'), 0.05, 0.55);
+    const happy = ramp(smile, 0.45, 0.9);
+    setPreset({
+      blinkLeft: ramp(g('eyeBlinkLeft'), 0.2, 0.6) * (1 - happy),
+      blinkRight: ramp(g('eyeBlinkRight'), 0.2, 0.6) * (1 - happy),
+      aa: aa * (1 - g('mouthFunnel')),
+      oh: ramp(g('mouthFunnel'), 0.1, 0.5),
+      ou: ramp(g('mouthPucker'), 0.2, 0.7),
+      ee: ramp((g('mouthStretchLeft') + g('mouthStretchRight')) / 2 + smile * 0.3, 0.15, 0.6) * (1 - aa * 0.6),
+      ih: ramp(g('mouthRollLower'), 0.2, 0.6) * 0.5,
+      happy: happy * 0.8,
+      relaxed: ramp(smile, 0.15, 0.45) * (1 - happy) * 0.5,
+      surprised: ramp(g('browInnerUp') + (g('eyeWideLeft') + g('eyeWideRight')) / 2, 0.55, 1.2),
+      angry: ramp((g('browDownLeft') + g('browDownRight')) / 2, 0.3, 0.7),
+      sad: ramp((g('mouthFrownLeft') + g('mouthFrownRight')) / 2 + g('browInnerUp') * 0.3, 0.3, 0.7)
+    });
+  }
+  // eye gaze, in screen terms (+x = screen right, +y = down)
+  const gx = (b.eyeLookInLeft || 0) - (b.eyeLookOutLeft || 0) + (b.eyeLookOutRight || 0) - (b.eyeLookInRight || 0);
+  T.gx = clamp(-M * gx * 0.9, -1, 1);
+  T.gy = clamp(((b.eyeLookDownLeft || 0) + (b.eyeLookDownRight || 0) - (b.eyeLookUpLeft || 0) - (b.eyeLookUpRight || 0)) * 0.8, -1, 1);
+}
+
+// pose landmark indexes for the user's own left and right side
+const U = { L: { sh: 11, el: 13, wr: 15, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, ix: 20, pk: 18 } };
+function onPose(r) {
+  if (!r.worldLandmarks?.length) { arms.left.vis = arms.right.vis = false; pose2D = null; return; }
+  const W = r.worldLandmarks[0], N = r.landmarks[0];
+  pose2D = N;
+  const mx = opt.mirror ? -1 : 1;
+  const V = i => new THREE.Vector3(mx * W[i].x, -W[i].y, -W[i].z * 0.6);
+  // mirrored: the user's right arm drives the avatar's left arm (same side of the screen)
+  const map = opt.mirror ? { left: U.R, right: U.L } : { left: U.L, right: U.R };
+  for (const s of SIDES) {
+    const u = map[s];
+    const vis = Math.min(N[u.el].visibility ?? 1, N[u.wr].visibility ?? 1) > 0.6 && N[u.wr].y < 1.02 && N[u.el].y < 1.02;
+    arms[s] = {
+      vis,
+      up: V(u.el).sub(V(u.sh)),
+      low: V(u.wr).sub(V(u.el)),
+      hand: V(u.ix).add(V(u.pk)).multiplyScalar(0.5).sub(V(u.wr))
+    };
+  }
+  const d = V(map.left.sh).sub(V(map.right.sh));
+  T.bodyRoll = clamp(Math.atan2(d.y, d.x), -0.35, 0.35);
+  T.bodyYaw = clamp(Math.atan2(-d.z, d.x), -0.5, 0.5);
+}
+
+const angle = (a, b, c) => { const u = new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z), v = new THREE.Vector3(c.x - b.x, c.y - b.y, c.z - b.z); return u.angleTo(v); };
+const CHAIN = { Thumb: [1, 2, 3, 4], Index: [5, 6, 7, 8], Middle: [9, 10, 11, 12], Ring: [13, 14, 15, 16], Little: [17, 18, 19, 20] };
+function onHands(r) {
+  (r.landmarks || []).forEach((lm, i) => {
+    const w = r.worldLandmarks?.[i] || lm;
+    let user;
+    if (pose2D) {
+      const d = j => Math.hypot(pose2D[j].x - lm[0].x, pose2D[j].y - lm[0].y);
+      user = d(15) < d(16) ? 'L' : 'R';
+    } else {
+      const lab = r.handedness?.[i]?.[0]?.categoryName;
+      user = lab === 'Left' ? 'R' : 'L';
+    }
+    const side = opt.mirror ? (user === 'R' ? 'left' : 'right') : (user === 'R' ? 'right' : 'left');
+    const c = {};
+    for (const f of FINGERS) {
+      const ch = CHAIN[f], p = [w[0], ...ch.map(j => w[j])];
+      c[f] = [angle(p[0], p[1], p[2]) * (f === 'Thumb' ? 0.5 : 1), angle(p[1], p[2], p[3]), angle(p[2], p[3], p[4])];
+    }
+    hands[side] = { t: performance.now(), c };
+  });
+}
+
+// ---------- sources: camera or a video file ----------
+async function start(fn, kind) {
+  try {
+    await fn();
+    await loadTrackers();
+    base = null; calib = 0; mode = kind;
+    say(kind === 'cam'
+      ? 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.'
+      : 'Tracking the person in your video.');
+    $('#cam').textContent = kind === 'cam' ? 'Camera on' : 'Start camera';
+  } catch (e) {
+    loading('');
+    mode = 'demo';
+    const blocked = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    say(blocked
+      ? 'The camera is blocked here. Open this file directly in Chrome, Edge or Safari (a laptop works best) and allow camera access.'
+      : 'Could not start tracking (' + (e && e.message || e) + '). It needs an internet connection the first time.');
+  }
+}
+$('#cam').onclick = () => start(async () => {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera'), { name: 'SecurityError' });
+  const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 960, height: 720 }, audio: false });
+  vid.srcObject = s; vid.loop = false; await vid.play();
+}, 'cam');
+$('#vf').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  start(async () => {
+    if (vid.srcObject) { vid.srcObject.getTracks().forEach(t => t.stop()); vid.srcObject = null; }
+    vid.src = URL.createObjectURL(f); vid.loop = true; await vid.play();
+    vid.classList.add('show'); $('#pvb').textContent = 'Hide camera'; $('#pvb').classList.add('on');
+  }, 'video');
+};
+$('#mf').onchange = e => { const f = e.target.files[0]; if (f) loadVRM(URL.createObjectURL(f), f.name); };
+stage.addEventListener('dragover', e => e.preventDefault());
+stage.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = [...e.dataTransfer.files].find(f => /\.vrm$/i.test(f.name));
+  if (f) loadVRM(URL.createObjectURL(f), f.name);
+});
+$('#rc').onclick = () => { if (rawHead) { base = { ...rawHead }; calib = 20; } say('Recentered on your current pose.'); };
+$('#pvb').onclick = () => { const on = vid.classList.toggle('show'); $('#pvb').classList.toggle('on', on); $('#pvb').textContent = on ? 'Hide camera' : 'Show camera'; };
+$('#o2d').onchange = e => { view.flat = e.target.checked; };
+$('#omir').onchange = e => { opt.mirror = e.target.checked; vid.style.transform = opt.mirror ? 'scaleX(-1)' : 'none'; };
+$('#obody').onchange = e => { opt.body = e.target.checked; };
+$('#ozoom').oninput = e => { view.zoom = +e.target.value; view.y = headY - view.zoom * 0.1; frame(); };
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  if (vrm) {
+    if (mode === 'demo') demo(t); else track();
+    drive(t);
+    vrm.update(dt);
+  }
+  renderer.render(scene, view.flat ? oc : pc);
+}
+frame();
+loop();
+loadVRM(SAMPLE, 'sample avatar');
+
+</script>
+</body>
+</html>
