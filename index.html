@@ -983,9 +983,12 @@ function onPoseBody(r) {
     const w = V(b).sub(V(a)), len = boneLen(a, b, w.length() || 0.2);
     const ix = (N[b].x - N[a].x) * vw, iy = -(N[b].y - N[a].y) * vh, il = Math.hypot(ix, iy);
     if (il < 2) return w;
-    // on screen: exactly as long and at exactly the angle you are in the picture;
-    // depth: whatever is left of the limb's length, pointing the way the 3D estimate says
-    const planar = Math.min(il * mpp, len), z = Math.sign(w.z || 1) * Math.sqrt(Math.max(0, len * len - planar * planar));
+    // on screen: at exactly the angle you are in the picture, and as long as you look when the limb clearly
+    // points toward or away from the camera; a limb that looks nearly full length is taken as flat to the camera,
+    // and an unsure depth guess fades to flat instead of flipping forward and back
+    let planar = Math.min(il * mpp, len);
+    if (planar > 0.85 * len) planar = len;
+    const z = Math.sqrt(Math.max(0, len * len - planar * planar)) * clamp(w.z / (0.3 * len), -1, 1);
     return new THREE.Vector3(ix / il * planar, iy / il * planar, z);
   };
   // limbs as directions on screen (mirrored); her left arm follows your right arm when mirrored
@@ -1049,9 +1052,16 @@ function onHands(r) {
     const px = (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4 * vw, py = (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4 * vh;
     // the camera image is not flipped, so the tracker's "Left" is your right hand
     const userRight = hd.categoryName === 'Left';
-    found.push({ lm, w: r.worldLandmarks?.[i] || lm, userRight, ox: mx * (px - faceRef.x) / faceRef.fw, oy: -(py - faceRef.y) / faceRef.fw,
+    found.push({ lm, w: r.worldLandmarks?.[i] || lm, userRight, score: hd.score, label: hd.categoryName, ox: mx * (px - faceRef.x) / faceRef.fw, oy: -(py - faceRef.y) / faceRef.fw,
       sc: Math.hypot((lm[9].x - lm[0].x) * vw, (lm[9].y - lm[0].y) * vh) / faceRef.fw });
   });
+  // the tracker sometimes reports the same hand twice: same left/right label and nearly the same 21 dots.
+  // (two real hands held close have different labels and mirrored fingers, so they stay two hands)
+  if (found.length === 2 && found[0].label === found[1].label) {
+    const A = found[0].lm, B = found[1].lm;
+    let d = 0; for (let j = 0; j < 21; j++) d += Math.hypot((A[j].x - B[j].x) * vw, (A[j].y - B[j].y) * vh);
+    if (d / 21 / faceRef.fw < 0.35) { found.sort((a, b) => b.score - a.score); found.length = 1; }
+  }
   // the hand on the right of the screen moves the avatar's arm on the right of the screen (her left arm),
   // like a mirror; the tracker's own left/right label is not reliable on an unflipped camera image
   if (found.length === 2) {
