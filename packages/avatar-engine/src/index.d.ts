@@ -1,5 +1,7 @@
 export type Character = 'girl' | 'boy';
-export type Mode = 'upper' | 'full';
+/** 'auto' follows you: sitting shows the upper body, standing with your legs in view shows the full body. */
+export type Mode = 'auto' | 'upper' | 'full';
+export type Scene = 'upper' | 'full';
 export type TrackingSource = 'cam' | 'video' | null;
 
 export interface AvatarEngineEvents {
@@ -13,6 +15,8 @@ export interface AvatarEngineEvents {
   tracking?: (source: TrackingSource) => void;
   /** An avatar finished loading. */
   avatar?: (info: { name: string; perfectSync: boolean }) => void;
+  /** The framing changed (also when 'auto' switches it). */
+  scene?: (scene: Scene) => void;
 }
 
 export interface AvatarEngineOptions {
@@ -38,6 +42,8 @@ export interface AvatarEngine {
   loadAvatarFile(file: File): Promise<void>;
   setCharacter(character: Character): void;
   setMode(mode: Mode): void;
+  /** What is shown right now. */
+  readonly scene: Scene;
   setMirror(on: boolean): void;
   setTrackBody(on: boolean): void;
   setFlatCamera(on: boolean): void;

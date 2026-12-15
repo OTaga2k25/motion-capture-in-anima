@@ -33,6 +33,8 @@ npm run dev
 
 Then open http://localhost:3000. Login is not added yet.
 
+**Auto mode (default):** like a real video call. Sit close to the camera and she sits at her desk; stand up and step back so your legs are in view and she stands up too; sit back down and she returns to the desk. Upper body and Full body still fix the view by hand.
+
 Use the avatar in another screen:
 
 ```tsx

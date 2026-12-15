@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { AvatarEngine, Character, Mode, TrackingSource } from '@anime/avatar-engine';
+import type { AvatarEngine, Character, Mode, Scene, TrackingSource } from '@anime/avatar-engine';
 import { ROOMS_SVG, DESK_SVG } from '@anime/avatar-engine';
 
 export type Background = 'pink' | 'blue' | 'green';
@@ -21,6 +21,8 @@ export interface AnimeAvatarProps {
   onStatus?: (text: string) => void;
   onMeta?: (text: string) => void;
   onTracking?: (source: TrackingSource) => void;
+  /** Called when the framing changes, including automatic sit/stand switches. */
+  onScene?: (scene: Scene) => void;
   onReady?: (engine: AvatarEngine) => void;
 }
 
@@ -38,6 +40,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   const propsRef = useRef(props);
   propsRef.current = props;
   const [loadingText, setLoadingText] = useState('Loading 3D engine…');
+  const [scene, setScene] = useState<Scene>(props.mode === 'full' ? 'full' : 'upper');
 
   // create the engine once; it loads three.js and the avatar in the browser
   useEffect(() => {
@@ -58,7 +61,8 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
           status: t => propsRef.current.onStatus?.(t),
           loading: t => setLoadingText(t),
           meta: t => propsRef.current.onMeta?.(t),
-          tracking: s => propsRef.current.onTracking?.(s)
+          tracking: s => propsRef.current.onTracking?.(s),
+          scene: s => { setScene(s); propsRef.current.onScene?.(s); }
         }
       });
       engine.setMirror(p.mirror ?? true);
@@ -94,7 +98,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   }), []);
 
   return (
-    <div id="stage" ref={stageRef} data-c={BG_CODE[props.background]} data-m={props.mode === 'full' ? 'full' : 'desk'}>
+    <div id="stage" ref={stageRef} data-c={BG_CODE[props.background]} data-m={scene === 'full' ? 'full' : 'desk'}>
       <svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ROOMS_SVG }} />
       <div id="floor" />
       <canvas id="cv" ref={canvasRef} aria-label="3D anime avatar that copies your face and body" />

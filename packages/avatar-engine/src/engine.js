@@ -20,7 +20,7 @@ export const DEFAULT_MODELS = 'https://storage.googleapis.com/mediapipe-models/'
  * @param {HTMLCanvasElement} opts.canvas  where the avatar is drawn
  * @param {HTMLVideoElement} opts.video  receives the camera (or a chosen video file)
  * @param {'girl'|'boy'} [opts.character]
- * @param {'upper'|'full'} [opts.mode]
+ * @param {'auto'|'upper'|'full'} [opts.mode]  default 'auto'
  * @param {{girl?: string, boy?: string}} [opts.avatars]  avatar file URLs
  * @param {string} [opts.mediapipeUrl]  where the MediaPipe tasks-vision files are served from
  * @param {string} [opts.modelsUrl]  where the MediaPipe model files are served from
@@ -598,7 +598,7 @@ async function loadTrackers() {
     handL = await make(mp.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', { numHands: 2 });
   } catch (e) { say('Body tracking could not load, so only the face is tracked.'); }
   loading('');
-  if (scn === 'full') ensureFullPose();
+  if (scn === 'full' || autoOn) ensureFullPose();
 }
 
 // the face tracker wants an upright face: when you lie sideways in the picture, turn the picture first
@@ -633,8 +633,8 @@ function track() {
       if (!heavy || !odd) { faceDims = { w: vid.videoWidth || 4, h: vid.videoHeight || 3 }; onFace(faceL.detectForVideo(vid, ts)); }
       if (opt.body) {
         if (handL && (!heavy || odd)) onHands(handL.detectForVideo(vid, ts));
-        if (poseL && n % 3 === 0) onPose(poseL.detectForVideo(vid, ts));
       }
+      if (poseL && (opt.body || autoOn) && n % 3 === 0) onPose(poseL.detectForVideo(vid, ts));
     }
   } catch (e) { /* skip a bad frame */ }
   // average pass time; switch with a gap so it does not flip back and forth
@@ -751,6 +751,7 @@ function onPose(r) {
   if (!r.worldLandmarks?.length) { pose2D = null; return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   pose2D = N;
+  autoSee(r.landmarks[0]);
   const mx = opt.mirror ? -1 : 1;
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
   const V = i => new THREE.Vector3(mx * W[i].x, -W[i].y, -W[i].z);
@@ -784,6 +785,7 @@ function onPoseBody(r) {
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   const V = i => new THREE.Vector3(W[i].x, -W[i].y, -W[i].z);
   const vis = (...ids) => Math.min(...ids.map(i => N[i].visibility ?? 0));
+  autoSee(r.landmarks[0]);   // raw: the smoothed points trail behind when you move fast
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, mx = opt.mirror ? -1 : 1;
   if (vis(11, 12) < 0.6) return;
   const hipsSeen = vis(23, 24) > 0.6;
@@ -1016,7 +1018,44 @@ function loop() {
   }
   renderer.render(scene, view.flat ? oc : pc);
 }
-function setScene(s) {
+// ---------- auto: sitting shows the upper body, standing up shows the full body ----------
+// Like a real video call: when your legs come into the camera picture (you stood up and
+// stepped back), she stands up too; when they leave it (you sat down close), she sits back.
+let autoOn = opts.mode === 'auto' || opts.mode == null;
+let autoSince = 0, autoWant = null, autoFadeT = 0;
+function autoSee(N) {
+  if (!autoOn || mode === 'demo' || autoFadeT) return;
+  const v = i => N[i].visibility ?? 0;
+  const inside = i => N[i].x > 0.02 && N[i].x < 0.98 && N[i].y > 0.02 && N[i].y < 0.97;
+  if (v(11) < 0.6 || v(12) < 0.6) return;            // nobody clearly in view: keep what we have
+  const sy = (N[11].y + N[12].y) / 2, hy = (N[23].y + N[24].y) / 2, torso = Math.abs(hy - sy) || 0.2;
+  const hips = v(23) > 0.6 && v(24) > 0.6 && inside(23) && inside(24);
+  const knee = i => v(i) > 0.65 && inside(i) && N[i].y > hy + 0.2 * torso;
+  const legs = hips && knee(25) && knee(26) && inside(11) && inside(12);
+  const want = legs ? 'full' : 'desk';
+  const now = performance.now();
+  if (want === scn) { autoWant = null; return; }
+  if (want !== autoWant) { autoWant = want; autoSince = now; return; }
+  // stand up after 0.7 s of legs in view, sit back after 1.2 s without them
+  if (now - autoSince < (want === 'full' ? 700 : 1200)) return;
+  autoWant = null;
+  autoSwitch(want);
+}
+function autoSwitch(s) {
+  // a short fade hides the camera cut, like a call app switching framing
+  autoFadeT = 1;
+  cv.style.transition = 'opacity .22s ease';
+  cv.style.opacity = '0';
+  setTimeout(() => {
+    if (disposed) return;
+    setScene(s, true);
+    say(s === 'full' ? 'You stood up, so she shows her full body.' : 'You sat down, so she is back at the desk.');
+    cv.style.opacity = '1';
+    setTimeout(() => { autoFadeT = 0; }, 400);
+  }, 230);
+}
+
+function setScene(s, quiet) {
   if (s === scn) return;
   scn = s;
   if (s !== 'full') faceRot = 0;
@@ -1024,7 +1063,8 @@ function setScene(s) {
   base = null; baseQ = null; calib = 0; full.t = 0; full.footOff = 0;
   if (s === 'full') ensureFullPose();
   placeBody(); cam();
-  say(s === 'full'
+  on.scene?.(s === 'full' ? 'full' : 'upper');
+  if (!quiet) say(s === 'full'
     ? 'Full body: prop the phone 2 to 3 metres away so you show from head to feet. Stand, sit, bend, lie down or exercise, and she copies you.'
     : 'Upper body: sit close with your face and shoulders in view.');
 }
@@ -1070,7 +1110,12 @@ pickChar(opts.character === 'boy' ? 'b' : 'g');
 const api = {
   startCamera, useVideoFile, stopTracking, loadAvatarFile, waveTest, recenter, dispose,
   setCharacter: c => pickChar(c === 'boy' ? 'b' : 'g'),
-  setMode: m => setScene(m === 'full' ? 'full' : 'desk'),
+  setMode: m => {
+    autoOn = m === 'auto'; autoWant = null;
+    if (autoOn) { if (mpLib) ensureFullPose(); return; }
+    setScene(m === 'full' ? 'full' : 'desk');
+  },
+  get scene() { return scn === 'full' ? 'full' : 'upper'; },
   setMirror: v => { opt.mirror = !!v; },
   setTrackBody: v => { opt.body = !!v; },
   setFlatCamera: v => { view.flat = !!v; },
@@ -1082,7 +1127,7 @@ if (opts.debug) {
   const _w = new THREE.Vector3(), _wq = new THREE.Quaternion();
   const W = n => { const b = rig[n]; if (!b) return null; b.getWorldPosition(_w); return _w.clone(); };
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
-  api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene, pickChar, scn: () => scn,
+  api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoWant = null; }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,
     setE: o => { for (const k in E) E[k] = 0; for (const [std, a] of arkit) if (std in o) E[a] = o[std]; for (const k in o) if (PRESETS.includes(k) && hasPreset.has(k)) E[k] = o[k]; },

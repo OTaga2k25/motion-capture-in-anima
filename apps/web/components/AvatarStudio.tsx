@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { AvatarEngine, Character, Mode, TrackingSource } from '@anime/avatar-engine';
+import type { AvatarEngine, Character, Mode, Scene, TrackingSource } from '@anime/avatar-engine';
 import AnimeAvatar, { type AnimeAvatarHandle, type Background } from './AnimeAvatar';
 
 type Outfit = { top: string | null; bottom: string | null };
@@ -29,7 +29,8 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
   const [loaded, setLoaded] = useState(false);
   const [character, setCharacter] = useState<Character>('girl');
   const [background, setBackground] = useState<Background>('pink');
-  const [mode, setMode] = useState<Mode>('upper');
+  const [mode, setMode] = useState<Mode>('auto');
+  const [scene, setScene] = useState<Scene>('upper');
   const [mirror, setMirror] = useState(true);
   const [trackBody, setTrackBody] = useState(true);
   const [flatCamera, setFlatCamera] = useState(true);
@@ -79,6 +80,9 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
           <button id="bg-gs" className={background === 'green' ? 'on' : ''} onClick={() => pickBackground('green')}>Green screen</button>
         </div>
         <div className="chips" role="group" aria-label="Scene">
+          <button id="sc-auto" className={mode === 'auto' ? 'on' : ''} onClick={() => setMode('auto')}
+            title="Sit and she sits; stand up with your legs in view and she stands up"
+            aria-label={mode === 'auto' ? `Auto, now ${scene === 'full' ? 'standing' : 'sitting'}` : 'Auto'}>Auto</button>
           <button id="sc-desk" className={mode === 'upper' ? 'on' : ''} onClick={() => setMode('upper')}>Upper body</button>
           <button id="sc-full" className={mode === 'full' ? 'on' : ''} onClick={() => setMode('full')}>Full body</button>
         </div>
@@ -87,7 +91,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
       {loaded && (
         <AnimeAvatar ref={avatar} character={character} mode={mode} background={background} mirror={mirror}
           trackBody={trackBody} flatCamera={flatCamera} zoom={zoom} outfit={outfit} showCamera={showCamera}
-          avatars={avatars} debug={debug} onStatus={setStatus} onMeta={setMeta}
+          avatars={avatars} debug={debug} onStatus={setStatus} onMeta={setMeta} onScene={setScene}
           onTracking={s => { setTracking(s); if (s === 'video') setShowCamera(true); }} onReady={e => onEngine?.(e)} />
       )}
 
