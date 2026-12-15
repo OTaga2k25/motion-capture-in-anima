@@ -27,7 +27,23 @@ export const DEFAULT_MODELS = 'https://storage.googleapis.com/mediapipe-models/'
  * @param {{status?: (t: string) => void, loading?: (t: string) => void, meta?: (t: string) => void, tracking?: (kind: 'cam'|'video'|null) => void, avatar?: (info: object) => void}} [opts.on]
  * @param {boolean} [opts.debug]  exposes `engine.debug` for automated tests
  */
+// MediaPipe prints normal start-up notes (like "INFO: Created TensorFlow Lite XNNPACK
+// delegate for CPU.") through console.error. They are not errors, but Next.js shows
+// every console.error as a red error box in development, so those notes are dropped.
+let quietInstalled = false;
+function quietMediaPipeLogs() {
+  if (quietInstalled || typeof console === 'undefined') return;
+  quietInstalled = true;
+  const orig = console.error.bind(console);
+  console.error = (...args) => {
+    const first = typeof args[0] === 'string' ? args[0] : '';
+    if (/^(INFO:|[IW]\d{4} |Graph successfully started running|GL version:|OpenGL error checking)/.test(first)) return;
+    orig(...args);
+  };
+}
+
 export function createAvatarEngine(opts) {
+  quietMediaPipeLogs();
 const on = opts.on || {};
 const AV = { ...DEFAULT_AVATARS, ...(opts.avatars || {}) };
 const CHARS = { g: { url: AV.girl, label: 'girl avatar' }, b: { url: AV.boy, label: 'boy avatar (22 MB, first time only)' } };
