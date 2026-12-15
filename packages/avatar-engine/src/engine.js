@@ -1027,12 +1027,17 @@ function autoSee(N) {
   if (!autoOn || mode === 'demo' || autoFadeT) return;
   const v = i => N[i].visibility ?? 0;
   const inside = i => N[i].x > 0.02 && N[i].x < 0.98 && N[i].y > 0.02 && N[i].y < 0.97;
-  if (v(11) < 0.6 || v(12) < 0.6) return;            // nobody clearly in view: keep what we have
+  if (v(11) < 0.5 || v(12) < 0.5) return;            // nobody clearly in view: keep what we have
   const sy = (N[11].y + N[12].y) / 2, hy = (N[23].y + N[24].y) / 2, torso = Math.abs(hy - sy) || 0.2;
-  const hips = v(23) > 0.6 && v(24) > 0.6 && inside(23) && inside(24);
+  const hips = v(23) > 0.55 && v(24) > 0.55 && inside(23) && inside(24) && hy > sy;
   const knee = i => v(i) > 0.65 && inside(i) && N[i].y > hy + 0.2 * torso;
+  // 1) stepped back: head, hips and both knees in the picture
   const legs = hips && knee(25) && knee(26) && inside(11) && inside(12);
-  const want = legs ? 'full' : 'desk';
+  // 2) stood up at the laptop: the camera now sees your belly and hips, and your
+  //    shoulders or head have gone up to the top edge of the picture
+  const headUp = sy < 0.2 || N[0].y < 0.04 || v(0) < 0.5;
+  const atDesk = hips && headUp && torso > 0.3;
+  const want = legs || atDesk ? 'full' : 'desk';
   const now = performance.now();
   if (want === scn) { autoWant = null; return; }
   if (want !== autoWant) { autoWant = want; autoSince = now; return; }
