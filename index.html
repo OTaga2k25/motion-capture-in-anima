@@ -143,6 +143,7 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
 .set label{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800;font-size:15px}
 .set input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .set input[type=range]{width:140px;accent-color:var(--acc)}
+.set input[type=color]{width:44px;height:44px;padding:0;border:2px solid var(--acc);border-radius:12px;background:none}
 #meta{max-width:760px;margin:0 auto;padding:0 16px 24px;font-size:13px;opacity:.75}
 </style>
 <p id="msg" aria-live="polite">Move your finger or mouse over the scene and the avatar looks at it. Tap Wave test to see the arm move. Press Start camera for full face and body tracking.</p>
@@ -159,6 +160,9 @@ h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
   <label><input type="checkbox" id="omir" checked> Mirror me</label>
   <label><input type="checkbox" id="obody" checked> Arms, legs and fingers</label>
   <label>Zoom <input type="range" id="ozoom" min="0.35" max="1.4" step="0.01" value="0.68"></label>
+  <label>Top colour <input type="color" id="ctop" value="#ffffff"></label>
+  <label>Bottom colour <input type="color" id="cbot" value="#ffffff"></label>
+  <button id="creset">Original outfit</button>
 </div>
 <p id="meta"></p>
 
@@ -285,6 +289,7 @@ async function loadVRM(url, label) {
     vrm = v; body.add(vrm.scene);
     setupRig();
     placeBody();
+    loadOutfit();
     const m = vrm.meta || {};
     const who = m.authors ? m.authors.join(', ') : (m.author || 'unknown');
     $('#meta').textContent = `Avatar: ${m.name || m.title || label} by ${who.replace(/\.$/, '')}. ` +
@@ -1162,6 +1167,38 @@ function setScene(s) {
 }
 $('#sc-desk').onclick = () => setScene('desk');
 $('#sc-full').onclick = () => setScene('full');
+// ---------- outfit colours: VRoid avatars name their clothes Tops, Bottoms and Shoes ----------
+const OUTFIT = { top: /tops?[_ ]|_tops/i, bottom: /bottoms?[_ ]|_bottoms/i };
+function outfitMats(part) {
+  const out = [];
+  vrm?.scene.traverse(o => { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m && OUTFIT[part].test(m.name || '') && !/outline/i.test(m.name || '')) out.push(m); }); });
+  return [...new Set(out)];
+}
+function paintOutfit(part, hex) {
+  for (const m of outfitMats(part)) {
+    if (!m.userData.orig) m.userData.orig = { c: m.color?.clone(), s: m.shadeColorFactor?.clone() };
+    if (!hex) { if (m.userData.orig.c) m.color.copy(m.userData.orig.c); if (m.userData.orig.s && m.shadeColorFactor) m.shadeColorFactor.copy(m.userData.orig.s); continue; }
+    const c = new THREE.Color(hex);
+    m.color?.copy(c);
+    m.shadeColorFactor?.copy(c).multiplyScalar(0.72);
+  }
+}
+function loadOutfit() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('am3-outfit-' + curChar) || '{}'); } catch (e) { }
+  $('#ctop').value = saved.top || '#ffffff'; $('#cbot').value = saved.bottom || '#ffffff';
+  paintOutfit('top', saved.top); paintOutfit('bottom', saved.bottom);
+}
+function saveOutfit(part, hex) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('am3-outfit-' + curChar) || '{}'); } catch (e) { }
+  if (hex) saved[part] = hex; else delete saved[part];
+  try { localStorage.setItem('am3-outfit-' + curChar, JSON.stringify(saved)); } catch (e) { }
+}
+$('#ctop').oninput = e => { paintOutfit('top', e.target.value); saveOutfit('top', e.target.value); };
+$('#cbot').oninput = e => { paintOutfit('bottom', e.target.value); saveOutfit('bottom', e.target.value); };
+$('#creset').onclick = () => { paintOutfit('top', null); paintOutfit('bottom', null); saveOutfit('top', null); saveOutfit('bottom', null); $('#ctop').value = '#ffffff'; $('#cbot').value = '#ffffff'; };
+
 function pickChar(c, first) {
   if (!CHARS[c]) c = 'g';
   curChar = c;
