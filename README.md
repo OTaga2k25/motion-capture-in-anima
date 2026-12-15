@@ -11,3 +11,31 @@ Live face and body motion capture that drives a toon-shaded 3D anime avatar (VRM
 See [docs](docs/README.md) for six images that explain how it works.
 
 Open the GitHub Pages site, allow the camera, sit back so your shoulders are in view, and press **Recenter**.
+
+## Next.js version (new)
+
+The app is now also a Next.js project. The old single-page version stays: `index.html` is still the live GitHub Pages site, and the saved versions stay on the `v1.0` to `v4.0` branches.
+
+```
+apps/web/                  Next.js app (App Router, TypeScript)
+  app/page.tsx             the page
+  components/AvatarStudio.tsx   controls: character, room, mode, outfit colours
+  components/AnimeAvatar.tsx    the avatar stage, reusable in any screen
+packages/avatar-engine/    tracking and avatar engine (three.js, VRM, MediaPipe), shared by web and later the apps
+```
+
+Run it on your computer (Node 20 or newer):
+
+```
+npm install
+npm run dev
+```
+
+Then open http://localhost:3000. Login is not added yet.
+
+Use the avatar in another screen:
+
+```tsx
+<AnimeAvatar character="girl" mode="upper" background="pink" ref={ref} />
+// ref.current.startCamera()
+```

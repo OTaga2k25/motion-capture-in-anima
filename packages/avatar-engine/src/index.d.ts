@@ -1,0 +1,62 @@
+export type Character = 'girl' | 'boy';
+export type Mode = 'upper' | 'full';
+export type TrackingSource = 'cam' | 'video' | null;
+
+export interface AvatarEngineEvents {
+  /** A message for the person, such as tips or errors. */
+  status?: (text: string) => void;
+  /** Progress while files load; an empty string means done. */
+  loading?: (text: string) => void;
+  /** A line describing the loaded avatar and its licence holder. */
+  meta?: (text: string) => void;
+  /** Tracking started ('cam' or 'video') or stopped (null). */
+  tracking?: (source: TrackingSource) => void;
+  /** An avatar finished loading. */
+  avatar?: (info: { name: string; perfectSync: boolean }) => void;
+}
+
+export interface AvatarEngineOptions {
+  /** Sets the picture size; also accepts dropped .vrm files. */
+  container: HTMLElement;
+  canvas: HTMLCanvasElement;
+  /** Receives the camera or a chosen video file. It can stay hidden. */
+  video: HTMLVideoElement;
+  character?: Character;
+  mode?: Mode;
+  avatars?: Partial<Record<Character, string>>;
+  mediapipeUrl?: string;
+  modelsUrl?: string;
+  on?: AvatarEngineEvents;
+  /** Exposes `engine.debug` for automated tests. */
+  debug?: boolean;
+}
+
+export interface AvatarEngine {
+  startCamera(): Promise<void>;
+  useVideoFile(file: File): Promise<void>;
+  stopTracking(): void;
+  loadAvatarFile(file: File): Promise<void>;
+  setCharacter(character: Character): void;
+  setMode(mode: Mode): void;
+  setMirror(on: boolean): void;
+  setTrackBody(on: boolean): void;
+  setFlatCamera(on: boolean): void;
+  /** Picture height in metres in Upper body mode (default 0.68). */
+  setZoom(zoom: number): void;
+  /** A CSS colour, or null for the avatar's original colour. */
+  setOutfit(part: 'top' | 'bottom', color: string | null): void;
+  waveTest(): void;
+  recenter(): void;
+  dispose(): void;
+  readonly tracking: TrackingSource;
+  readonly debug?: Record<string, unknown>;
+}
+
+export declare function createAvatarEngine(options: AvatarEngineOptions): AvatarEngine;
+export declare const DEFAULT_AVATARS: Record<Character, string>;
+export declare const DEFAULT_MEDIAPIPE: string;
+export declare const DEFAULT_MODELS: string;
+/** The pink and blue rooms (SVG content for a viewBox of 0 0 400 500). */
+export declare const ROOMS_SVG: string;
+/** The desk drawn in front of the avatar in Upper body mode (same viewBox). */
+export declare const DESK_SVG: string;

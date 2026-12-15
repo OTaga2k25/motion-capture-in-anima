@@ -1,0 +1,109 @@
+'use client';
+
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { AvatarEngine, Character, Mode, TrackingSource } from '@anime/avatar-engine';
+import { ROOMS_SVG, DESK_SVG } from '@anime/avatar-engine';
+
+export type Background = 'pink' | 'blue' | 'green';
+
+export interface AnimeAvatarProps {
+  character: Character;
+  mode: Mode;
+  background: Background;
+  mirror?: boolean;
+  trackBody?: boolean;
+  flatCamera?: boolean;
+  zoom?: number;
+  outfit?: { top: string | null; bottom: string | null };
+  showCamera?: boolean;
+  avatars?: Partial<Record<Character, string>>;
+  debug?: boolean;
+  onStatus?: (text: string) => void;
+  onMeta?: (text: string) => void;
+  onTracking?: (source: TrackingSource) => void;
+  onReady?: (engine: AvatarEngine) => void;
+}
+
+export type AnimeAvatarHandle = Pick<AvatarEngine,
+  'startCamera' | 'useVideoFile' | 'stopTracking' | 'loadAvatarFile' | 'waveTest' | 'recenter'> & { engine: AvatarEngine | null };
+
+const BG_CODE: Record<Background, string> = { pink: 'g', blue: 'b', green: 'gs' };
+
+/** The anime avatar stage: room, avatar, desk and camera preview. Runs only in the browser. */
+const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function AnimeAvatar(props, ref) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const engineRef = useRef<AvatarEngine | null>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const [loadingText, setLoadingText] = useState('Loading 3D engine…');
+
+  // create the engine once; it loads three.js and the avatar in the browser
+  useEffect(() => {
+    let cancelled = false;
+    let engine: AvatarEngine | null = null;
+    import('@anime/avatar-engine').then(({ createAvatarEngine }) => {
+      if (cancelled || !stageRef.current || !canvasRef.current || !videoRef.current) return;
+      const p = propsRef.current;
+      engine = createAvatarEngine({
+        container: stageRef.current,
+        canvas: canvasRef.current,
+        video: videoRef.current,
+        character: p.character,
+        mode: p.mode,
+        avatars: p.avatars,
+        debug: p.debug,
+        on: {
+          status: t => propsRef.current.onStatus?.(t),
+          loading: t => setLoadingText(t),
+          meta: t => propsRef.current.onMeta?.(t),
+          tracking: s => propsRef.current.onTracking?.(s)
+        }
+      });
+      engine.setMirror(p.mirror ?? true);
+      engine.setTrackBody(p.trackBody ?? true);
+      engine.setFlatCamera(p.flatCamera ?? true);
+      engine.setZoom(p.zoom ?? 0.68);
+      engine.setOutfit('top', p.outfit?.top ?? null);
+      engine.setOutfit('bottom', p.outfit?.bottom ?? null);
+      engineRef.current = engine;
+      p.onReady?.(engine);
+    }).catch(e => setLoadingText('The 3D engine did not load: ' + (e?.message || e)));
+    return () => { cancelled = true; engine?.dispose(); engineRef.current = null; };
+  }, []);
+
+  // pass setting changes to the engine
+  useEffect(() => { engineRef.current?.setCharacter(props.character); }, [props.character]);
+  useEffect(() => { engineRef.current?.setMode(props.mode); }, [props.mode]);
+  useEffect(() => { engineRef.current?.setMirror(props.mirror ?? true); }, [props.mirror]);
+  useEffect(() => { engineRef.current?.setTrackBody(props.trackBody ?? true); }, [props.trackBody]);
+  useEffect(() => { engineRef.current?.setFlatCamera(props.flatCamera ?? true); }, [props.flatCamera]);
+  useEffect(() => { engineRef.current?.setZoom(props.zoom ?? 0.68); }, [props.zoom]);
+  useEffect(() => { engineRef.current?.setOutfit('top', props.outfit?.top ?? null); }, [props.outfit?.top]);
+  useEffect(() => { engineRef.current?.setOutfit('bottom', props.outfit?.bottom ?? null); }, [props.outfit?.bottom]);
+
+  useImperativeHandle(ref, () => ({
+    get engine() { return engineRef.current; },
+    startCamera: () => engineRef.current?.startCamera() ?? Promise.resolve(),
+    useVideoFile: (f: File) => engineRef.current?.useVideoFile(f) ?? Promise.resolve(),
+    stopTracking: () => engineRef.current?.stopTracking(),
+    loadAvatarFile: (f: File) => engineRef.current?.loadAvatarFile(f) ?? Promise.resolve(),
+    waveTest: () => engineRef.current?.waveTest(),
+    recenter: () => engineRef.current?.recenter()
+  }), []);
+
+  return (
+    <div id="stage" ref={stageRef} data-c={BG_CODE[props.background]} data-m={props.mode === 'full' ? 'full' : 'desk'}>
+      <svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ROOMS_SVG }} />
+      <div id="floor" />
+      <canvas id="cv" ref={canvasRef} aria-label="3D anime avatar that copies your face and body" />
+      <svg id="fg" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DESK_SVG }} />
+      <video id="pv" ref={videoRef} playsInline muted className={props.showCamera ? 'show' : undefined}
+        style={{ transform: props.mirror ?? true ? 'scaleX(-1)' : 'none' }} />
+      <div id="load">{loadingText}</div>
+    </div>
+  );
+});
+
+export default AnimeAvatar;

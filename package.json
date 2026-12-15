@@ -1,0 +1,10 @@
+{
+  "name": "anime-mirror",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev --workspace @anime/web",
+    "build": "npm run build --workspace @anime/web",
+    "start": "npm run start --workspace @anime/web"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@anime/avatar-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Camera tracking (MediaPipe) driving a VRM anime avatar (three.js + three-vrm).",
+  "type": "module",
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" }
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "three": ">=0.170.0",
+    "@pixiv/three-vrm": "^3.0.0"
+  }
+}
