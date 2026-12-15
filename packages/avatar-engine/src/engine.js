@@ -62,7 +62,8 @@ let disposed = false, rafId = 0, stream = null, videoUrl = null;
 // ---------- renderer and the "2D" camera ----------
 const stage = opts.container, cv = opts.canvas, vid = opts.video;
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 1.5 looks the same on phones but draws far fewer pixels than 2 or 3
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI * 0.85);
@@ -613,30 +614,36 @@ function faceInput() {
   faceDims = { w: sw, h: sh };
   return fcv;
 }
+// Running every tracker on every camera frame can take longer than one screen frame on
+// slower computers and phones, which makes the avatar lag. The time each pass takes is
+// measured; when it is slow, the trackers take turns on alternate frames instead.
+let trackMs = 12, heavy = false;
 function track() {
   if (!faceL || vid.readyState < 2 || vid.currentTime === lastT) return;
   lastT = vid.currentTime;
   const ts = performance.now();
-  if (scn === 'full') {
-    try {
+  const odd = n % 2 === 1;
+  try {
+    if (scn === 'full') {
       const pl = poseFullL || poseL;
       if (pl) onPoseBody(pl.detectForVideo(vid, ts));
-      onFace(faceL.detectForVideo(faceInput(), ts));
-      if (opt.body && handL) onHands(handL.detectForVideo(vid, ts));
-    } catch (e) { /* skip a bad frame */ }
-    n++;
-    return;
-  }
-  try {
-    faceDims = { w: vid.videoWidth || 4, h: vid.videoHeight || 3 };
-    onFace(faceL.detectForVideo(vid, ts));
-    if (opt.body) {
-      if (handL) onHands(handL.detectForVideo(vid, ts));
-      if (poseL && n % 3 === 0) onPose(poseL.detectForVideo(vid, ts));
+      if (!heavy || !odd) onFace(faceL.detectForVideo(faceInput(), ts));
+      if (opt.body && handL && (!heavy || odd)) onHands(handL.detectForVideo(vid, ts));
+    } else {
+      if (!heavy || !odd) { faceDims = { w: vid.videoWidth || 4, h: vid.videoHeight || 3 }; onFace(faceL.detectForVideo(vid, ts)); }
+      if (opt.body) {
+        if (handL && (!heavy || odd)) onHands(handL.detectForVideo(vid, ts));
+        if (poseL && n % 3 === 0) onPose(poseL.detectForVideo(vid, ts));
+      }
     }
   } catch (e) { /* skip a bad frame */ }
+  // average pass time; switch with a gap so it does not flip back and forth
+  trackMs += (performance.now() - ts - trackMs) * 0.1;
+  if (!heavy && trackMs > 22) heavy = true;
+  else if (heavy && trackMs < 9) heavy = false;
   n++;
 }
+
 
 const _m = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fe = new THREE.Euler();
 const ramp = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
@@ -982,6 +989,7 @@ const onDrop = e => {
   if (f) loadAvatarFile(f);
 };
 stage.addEventListener('dragover', onDragOver);
+
 stage.addEventListener('drop', onDrop);
 function waveTest() {
   if (mode !== 'demo') { say('Wave test works before the camera starts. With the camera on, just raise your hand.'); return; }
