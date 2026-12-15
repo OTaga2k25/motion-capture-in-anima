@@ -674,7 +674,8 @@ function track() {
       if (!heavy || !odd) onFace(detect(faceL, faceInput(), ts));
       if (opt.body && handL && (!heavy || odd)) onHands(detect(handL, vid, ts));
     } else {
-      if (!heavy || !odd) onFace(detect(faceL, faceInput(), ts));
+      // the face runs on every frame: a blink lasts only about 0.15 s
+      onFace(detect(faceL, faceInput(), ts));
       if (opt.body && handL && (!heavy || odd)) onHands(detect(handL, vid, ts));
       if (poseL && (opt.body || autoOn) && n % 3 === 0) onPose(detect(poseL, vid, ts));
     }
@@ -696,13 +697,35 @@ const ramp = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
 const _rq = new THREE.Quaternion();
 let baseQ = null, bsNeutral = null, bsCalibN = 0, gazeNeutral = null;
 // your resting face: some faces rest half-blinking or with the mouth a little open, so expressions are measured from it
-function resetFaceCalib() { bsNeutral = null; bsCalibN = 0; gazeNeutral = null; }
+function resetFaceCalib() { bsNeutral = null; bsCalibN = 0; gazeNeutral = null; eyeOpen.Left = eyeOpen.Right = 0; }
 function neutralFace() {
   lastFaceT = rawHead = faceRef = null;
   full.headQ = full.headFwd = null;
   full.headT = 0;
   T.yaw = T.pitch = T.roll = T.lean = T.gx = T.gy = 0;
   for (const key in E) E[key] = 0;
+}
+// how closed each eye is, from the eyelid gap compared with your own open-eye gap
+// (MediaPipe face points: your left eye 386 upper, 374 lower, 362 and 263 corners)
+const EYE = { Left: [386, 374, 362, 263], Right: [159, 145, 133, 33] };
+const eyeOpen = { Left: 0, Right: 0 };
+function eyeClosure(f) {
+  const big = faceDims.w > 4, out = {};
+  const w = big ? faceDims.w : vid.videoWidth || 640, h = big ? faceDims.h : vid.videoHeight || 480;
+  const d = (a, c) => Math.hypot((f[a].x - f[c].x) * w, (f[a].y - f[c].y) * h, (f[a].z - f[c].z) * w);
+  for (const side of ['Left', 'Right']) {
+    const [up, lo, i, o] = EYE[side], width = d(i, o);
+    if (width < 14) continue;          // face too small in the picture to see eyelids
+    const ratio = d(up, lo) / width;
+    if (!(ratio > 0.01) && !eyeOpen[side]) continue;
+    let open = eyeOpen[side];
+    // the open-eye gap: jumps up quickly, sinks slowly, and ignores blinks
+    if (!open || ratio > open) open = open ? open + (ratio - open) * 0.3 : ratio;
+    else if (ratio > open * 0.75) open += (ratio - open) * 0.01;
+    eyeOpen[side] = open;
+    if (open > 0.05) out[side] = ramp(1 - ratio / open, 0.35, 0.7);
+  }
+  return out;
 }
 function onFace(r) {
   if (!r.faceLandmarks?.length) return;
@@ -746,21 +769,26 @@ function onFace(r) {
   // each score measured from your resting face: 0 = resting, 1 = fully
   const b = {};
   for (const k in raw) { const n0 = Math.min(bsNeutral?.[k] ?? 0, 0.5); b[k] = clamp((raw[k] - n0) / (1 - n0), 0, 1); }
-  // looking down lowers the eyelids; that is not a blink
-  b.eyeBlinkLeft = clamp((b.eyeBlinkLeft || 0) - 0.4 * (b.eyeLookDownLeft || 0), 0, 1);
-  b.eyeBlinkRight = clamp((b.eyeBlinkRight || 0) - 0.4 * (b.eyeLookDownRight || 0), 0, 1);
+  // looking down lowers the eyelids a little; that is not a blink. Kept small, because with
+  // a laptop camera you always look down a bit and real blinks were being cancelled.
+  b.eyeBlinkLeft = clamp((b.eyeBlinkLeft || 0) - 0.15 * (b.eyeLookDownLeft || 0), 0, 1);
+  b.eyeBlinkRight = clamp((b.eyeBlinkRight || 0) - 0.15 * (b.eyeLookDownRight || 0), 0, 1);
+  // Google's blink score often stops at 0.4-0.6 for a real blink, so the eyelid gap from
+  // the face points is measured too, against your own open eyes; the stronger signal wins.
+  const lid = eyeClosure(r.faceLandmarks[0]);
   // mirror: the user's left side drives the avatar's right side
   const src = name => opt.mirror ? name.replace(/Left|Right/, m => m === 'Left' ? 'Right' : 'Left') : name;
   const g = name => b[src(name)] || 0;
+  const shut = side => Math.max(ramp(g('eyeBlink' + side), 0.1, 0.45), lid[src(side)] ?? 0);
   if (arkit.length >= 20) {
-    for (const [std, actual] of arkit) E[actual] = std.startsWith('eyeBlink') ? ramp(g(std), 0.1, 0.55) : g(std);
+    for (const [std, actual] of arkit) E[actual] = std.startsWith('eyeBlink') ? shut(std.slice(8)) : g(std);
   } else {
     const smile = (g('mouthSmileLeft') + g('mouthSmileRight')) / 2;
     const aa = ramp(g('jawOpen'), 0.05, 0.55);
     const happy = ramp(smile, 0.45, 0.9);
     setPreset({
-      blinkLeft: ramp(g('eyeBlinkLeft'), 0.12, 0.5) * (1 - happy),
-      blinkRight: ramp(g('eyeBlinkRight'), 0.12, 0.5) * (1 - happy),
+      blinkLeft: shut('Left') * (1 - happy),
+      blinkRight: shut('Right') * (1 - happy),
       aa: aa * (1 - g('mouthFunnel')),
       oh: ramp(g('mouthFunnel'), 0.1, 0.5),
       ou: ramp(g('mouthPucker'), 0.2, 0.7),
