@@ -41,3 +41,5 @@ Use the avatar in another screen:
 <AnimeAvatar character="girl" mode="upper" background="pink" ref={ref} />
 // ref.current.startCamera()
 ```
+
+**Phone in hand:** hold your phone and she holds an anime phone in the same hand, screen facing the same way as yours. Google's object detector runs on your device about three times a second and is only allowed to report phones; nothing from your camera picture is shown or sent. Turn it off with the "Phone in hand" setting.

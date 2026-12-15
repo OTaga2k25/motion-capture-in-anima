@@ -44,6 +44,8 @@ export interface AvatarEngine {
   loadAvatarFile(file: File): Promise<void>;
   setCharacter(character: Character): void;
   setMode(mode: Mode): void;
+  /** Show an anime phone in her hand when you hold a phone. Only phones are detected; nothing from the camera picture is shown. */
+  setPhone(on: boolean): void;
   /** What is shown right now. */
   readonly scene: Scene;
   setMirror(on: boolean): void;

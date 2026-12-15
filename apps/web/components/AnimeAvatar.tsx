@@ -16,6 +16,8 @@ export interface AnimeAvatarProps {
   zoom?: number;
   outfit?: { top: string | null; bottom: string | null };
   showCamera?: boolean;
+  /** Anime phone in her hand when you hold one (default on). */
+  phone?: boolean;
   avatars?: Partial<Record<Character, string>>;
   debug?: boolean;
   onStatus?: (text: string) => void;
@@ -71,6 +73,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
       engine.setTrackBody(p.trackBody ?? true);
       engine.setFlatCamera(p.flatCamera ?? true);
       engine.setZoom(p.zoom ?? 0.68);
+      engine.setPhone(p.phone ?? true);
       engine.setOutfit('top', p.outfit?.top ?? null);
       engine.setOutfit('bottom', p.outfit?.bottom ?? null);
       engineRef.current = engine;
@@ -86,6 +89,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   useEffect(() => { engineRef.current?.setTrackBody(props.trackBody ?? true); }, [props.trackBody]);
   useEffect(() => { engineRef.current?.setFlatCamera(props.flatCamera ?? true); }, [props.flatCamera]);
   useEffect(() => { engineRef.current?.setZoom(props.zoom ?? 0.68); }, [props.zoom]);
+  useEffect(() => { engineRef.current?.setPhone(props.phone ?? true); }, [props.phone]);
   useEffect(() => { engineRef.current?.setOutfit('top', props.outfit?.top ?? null); }, [props.outfit?.top]);
   useEffect(() => { engineRef.current?.setOutfit('bottom', props.outfit?.bottom ?? null); }, [props.outfit?.bottom]);
 

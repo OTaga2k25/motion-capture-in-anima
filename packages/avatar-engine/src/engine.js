@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { createCapture } from './capture.js';
 import { createAutoFraming } from './framing.js';
+import { matchPhones, createPhoneHold, makePhoneMesh } from './phone.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
@@ -284,7 +286,7 @@ const ES = {}; // smoothed expressions
 const arms = { left: { vis: false }, right: { vis: false } };
 const hands = { left: { t: 0, c: null }, right: { t: 0, c: null } };
 let waveUntil = 0;
-const opt = { mirror: true, body: true };
+const opt = { mirror: true, body: true, phone: opts.phone !== false };
 // whole-body limb directions from the body tracker, in your own body frame (used when lying down)
 const limbs = { left: { t: 0 }, right: { t: 0 } };
 let lastFaceT = null;
@@ -585,6 +587,17 @@ function smoothQuat(q) {
 let faceL = null, poseL = null, handL = null, lastT = -1, n = 0;
 let base = null, calib = 0, rawHead = null, pose2D = null, poseBase = null, poseCalib = 0;
 let mpLib = null, mpFs = null, poseFullL = null, poseFullLoading = false;
+// phone finder: Google's object detector, allowed to report only phones; loads in the background
+let objL = null, objLoading = false, objLastT = 0;
+async function ensureObj() {
+  if (disposed || !opt.phone || !mpLib || objL || objLoading) return;
+  objLoading = true;
+  try {
+    objL = await makeTask(mpLib.ObjectDetector, 'object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite',
+      { scoreThreshold: 0.3, maxResults: 3, categoryAllowlist: ['cell phone'] });
+  } catch (e) { /* the phone is optional */ }
+  finally { objLoading = false; }
+}
 let trackerLoad = null;
 const makeTask = async (Cls, path, extra) => {
   const o = d => ({ baseOptions: { modelAssetPath: MODELS + path, delegate: d }, runningMode: 'VIDEO', ...extra });
@@ -683,6 +696,10 @@ function track() {
     stopTracking();
     say('Tracking stopped. Restart to reload the tracker. ' + (error?.message || error));
     return;
+  }
+  if (opt.phone && objL && ts - objLastT > 330) {
+    objLastT = ts;
+    try { onObjects(objL.detectForVideo(vid, ts)); } catch (e) { /* skip */ }
   }
   // average pass time; switch with a gap so it does not flip back and forth
   trackMs += (performance.now() - ts - trackMs) * 0.1;
@@ -976,6 +993,12 @@ function handPose(lm, w, side) {
   }
   return { dir, palm, c };
 }
+// palm centre and size in the picture, measured in picture heights (for matching a phone)
+function palmImg(lm) {
+  const a = (vid.videoWidth || 4) / (vid.videoHeight || 3);
+  return { x: (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4 * a, y: (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4,
+    s: Math.hypot((lm[9].x - lm[0].x) * a, lm[9].y - lm[0].y), t: performance.now() };
+}
 function onHands(r) {
   const now = performance.now();
   if (scn === 'full') {
@@ -986,7 +1009,7 @@ function onHands(r) {
       const userRight = d(16) < d(15);
       const side = userRight === opt.mirror ? 'left' : 'right';
       const prev = hands[side], cont = prev.c && now - prev.t < 500;
-      hands[side] = { ...prev, ...handPose(lm, w, side), t: now, hits: cont ? (prev.hits || 0) + 1 : 1 };
+      hands[side] = { ...prev, ...handPose(lm, w, side), t: now, hits: cont ? (prev.hits || 0) + 1 : 1, img: palmImg(lm) };
     });
     return;
   }
@@ -1025,7 +1048,7 @@ function onHands(r) {
     const prev = hands[side], cont = prev.c && now - prev.t < 500;
     const e = (a, b) => cont ? a + (b - a) * 0.7 : b;
     hands[side] = { ...handPose(lm, w, side), t: now, hits: cont ? (prev.hits || 0) + 1 : 1,
-      ox: e(prev.ox, f.ox), oy: e(prev.oy, f.oy), sc: e(prev.sc, f.sc) };
+      ox: e(prev.ox, f.ox), oy: e(prev.oy, f.oy), sc: e(prev.sc, f.sc), img: palmImg(lm) };
   }
 }
 
@@ -1034,6 +1057,7 @@ function resetTracking() {
   mode = 'demo';
   trackingWarning = '';
   autoFraming.reset();
+  phoneHold.reset();
   lastT = -1; n = 0; waveUntil = 0;
   filters.clear(); qPrevOk = false;
   base = baseQ = poseBase = pose2D = null;
@@ -1072,6 +1096,7 @@ const capture = createCapture(vid, {
     if (!handL) missing.push('hand');
     if (missing.length) trackingWarning = 'Missing ' + missing.join(' and ') + ' tracking. Stop and restart to retry. ';
     if (scn === 'full' || autoOn) ensureFullPose();
+    ensureObj();
     say(kind === 'video' ? 'Tracking the person in your video.'
       : scn === 'full' ? 'Tracking you now. Stand back so you show from head to feet, with the room lit.'
       : 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.');
@@ -1125,8 +1150,44 @@ function loop() {
     }
     drive(t);
     vrm.update(dt);
+    placePhones();
   }
   renderer.render(scene, view.flat ? oc : pc);
+}
+// ---------- phone in hand ----------
+const phoneHold = createPhoneHold();
+const phones = { left: makePhoneMesh(THREE, RoundedBoxGeometry), right: makePhoneMesh(THREE, RoundedBoxGeometry) };
+scene.add(phones.left, phones.right);
+function onObjects(r) {
+  const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
+  const found = (r.detections || []).filter(d => d.categories?.[0]?.categoryName === 'cell phone' && d.boundingBox)
+    .map(d => ({ score: d.categories[0].score,
+      box: { x: d.boundingBox.originX / vh, y: d.boundingBox.originY / vh, w: d.boundingBox.width / vh, h: d.boundingBox.height / vh } }));
+  const now = performance.now();
+  phoneHold.update(matchPhones(found, { left: hands.left.img, right: hands.right.img }, now), now);
+}
+const _pc = new THREE.Vector3(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pn = new THREE.Vector3(), _pf = new THREE.Vector3(), _px = new THREE.Vector3();
+const _pm = new THREE.Matrix4();
+function placePhones() {
+  phoneHold.tick(performance.now());
+  for (const s of SIDES) {
+    const ph = phones[s], hd = rig[s + 'Hand'], mid = rig[s + 'MiddleProximal'], ix = rig[s + 'IndexProximal'], lt = rig[s + 'LittleProximal'];
+    const show = opt.phone && mode !== 'demo' && phoneHold.on(s) && hd && mid && ix && lt;
+    ph.visible = !!show;
+    if (!show) continue;
+    hd.getWorldPosition(_pc); mid.getWorldPosition(_pf); ix.getWorldPosition(_pa); lt.getWorldPosition(_pb);
+    // along the fingers, across the palm, and out of the palm (where the screen faces)
+    const along = _pf.clone().sub(_pc).normalize();
+    _px.copy(_pa).sub(_pb).normalize();
+    _pn.crossVectors(_px, along).normalize();
+    if (s === 'left') _pn.negate();
+    _px.crossVectors(along, _pn).normalize();
+    _pm.makeBasis(_px, along, _pn);
+    ph.quaternion.setFromRotationMatrix(_pm);
+    // the phone lies on the palm, centred a little towards the fingers
+    const { D } = ph.userData.size;
+    ph.position.copy(_pc).lerp(_pf, 0.75).addScaledVector(_pn, D / 2 + 0.014);
+  }
 }
 // ---------- automatic framing ----------
 let autoOn = opts.mode === 'auto' || opts.mode == null;
@@ -1188,7 +1249,7 @@ function dispose() {
   vid.removeEventListener('resize', syncVideoSize);
   stage.style.removeProperty('--capture-aspect');
   if (vrm) { body.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); vrm = null; }
-  for (const L of [faceL, poseL, handL, poseFullL]) { try { L?.close(); } catch (e) { } }
+  for (const L of [faceL, poseL, handL, poseFullL, objL]) { try { L?.close(); } catch (e) { } }
   renderer.dispose();
 }
 
@@ -1211,6 +1272,8 @@ const api = {
   setFlatCamera: v => { view.flat = !!v; },
   setZoom: z => { view.zoom = +z; cam(); },
   setOutfit,
+  /** Show an anime phone in her hand when you hold a phone (default on). */
+  setPhone: v => { opt.phone = !!v; if (opt.phone) ensureObj(); else phoneHold.reset(); },
   get tracking() { return mode === 'demo' ? null : mode; }
 };
 if (opts.debug) {
@@ -1219,6 +1282,7 @@ if (opts.debug) {
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
   api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
+    objects: res => onObjects(res), phone: s => ({ on: phoneHold.on(s), visible: phones[s].visible, pos: phones[s].visible ? phones[s].getWorldPosition(new THREE.Vector3()).toArray() : null, screen: new THREE.Vector3(0, 0, 1).applyQuaternion(phones[s].quaternion).toArray() }),
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,
     setE: o => { for (const k in E) E[k] = 0; for (const [std, a] of arkit) if (std in o) E[a] = o[std]; for (const k in o) if (PRESETS.includes(k) && hasPreset.has(k)) E[k] = o[k]; },
     noisyPose: (res, sN, sW) => { const r = JSON.parse(JSON.stringify(res)); r.landmarks = [jitter(res.landmarks[0], sN)]; r.worldLandmarks = [jitter(res.worldLandmarks[0], sW)]; r.landmarks[0].forEach((p, i) => p.visibility = res.landmarks[0][i].visibility); onPoseBody(r); },

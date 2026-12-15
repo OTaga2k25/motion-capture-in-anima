@@ -35,6 +35,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
   const [trackBody, setTrackBody] = useState(true);
   const [flatCamera, setFlatCamera] = useState(true);
   const [zoom, setZoom] = useState(0.68);
+  const [phone, setPhone] = useState(true);
   const [outfit, setOutfit] = useState<Outfit>({ top: null, bottom: null });
   const [showCamera, setShowCamera] = useState(false);
   const [ready, setReady] = useState(false);
@@ -93,7 +94,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
 
       {loaded && (
         <AnimeAvatar ref={avatar} character={character} mode={mode} background={background} mirror={mirror}
-          trackBody={trackBody} flatCamera={flatCamera} zoom={zoom} outfit={outfit} showCamera={showCamera}
+          trackBody={trackBody} flatCamera={flatCamera} zoom={zoom} phone={phone} outfit={outfit} showCamera={showCamera}
           avatars={avatars} debug={debug} onStatus={setStatus} onMeta={setMeta} onScene={setScene}
           onStarting={s => { setStarting(s); setShowCamera(false); }}
           onTracking={s => { setStarting(null); setTracking(s); setShowCamera(s === 'video'); }}
@@ -124,6 +125,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
         <label><input type="checkbox" id="o2d" checked={flatCamera} onChange={e => setFlatCamera(e.target.checked)} /> Flat 2D camera</label>
         <label><input type="checkbox" id="omir" checked={mirror} onChange={e => setMirror(e.target.checked)} /> Mirror me</label>
         <label><input type="checkbox" id="obody" checked={trackBody} onChange={e => setTrackBody(e.target.checked)} /> Arms, legs and fingers</label>
+        <label title="Only phones are looked for. She holds our anime phone; nothing from your camera is shown."><input type="checkbox" id="ophone" checked={phone} onChange={e => setPhone(e.target.checked)} /> Phone in hand</label>
         <label>Zoom <input type="range" id="ozoom" min="0.35" max="1.4" step="0.01" value={zoom} onChange={e => setZoom(+e.target.value)} /></label>
         <label>Top colour <input type="color" id="ctop" value={outfit.top ?? '#ffffff'} onChange={e => paint('top', e.target.value)} /></label>
         <label>Bottom colour <input type="color" id="cbot" value={outfit.bottom ?? '#ffffff'} onChange={e => paint('bottom', e.target.value)} /></label>
