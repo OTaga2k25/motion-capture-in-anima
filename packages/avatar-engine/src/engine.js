@@ -1,6 +1,8 @@
 // Anime avatar engine: camera tracking (MediaPipe) driving a VRM anime avatar (three.js + three-vrm).
 // Moved out of the original single-page app (index.html at the repo root, which stays as it is).
 import * as THREE from 'three';
+import { createCapture } from './capture.js';
+import { createAutoFraming } from './framing.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
@@ -53,11 +55,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // smoothing amounts are written for 60 frames a second; adj() gives the same feel at any frame rate
 let fsc = 1;
 const adj = k => 1 - Math.pow(1 - k, fsc);
-const say = t => on.status?.(t);
+let trackingWarning = '';
+const say = t => on.status?.(trackingWarning + t);
 const loading = t => on.loading?.(t);
 const meta = t => on.meta?.(t);
 const outfit = { top: null, bottom: null };
-let disposed = false, rafId = 0, stream = null, videoUrl = null;
+let disposed = false, rafId = 0;
 
 // ---------- renderer and the "2D" camera ----------
 const stage = opts.container, cv = opts.canvas, vid = opts.video;
@@ -73,7 +76,7 @@ scene.add(sun, new THREE.AmbientLight(0xffffff, 0.45));
 const body = new THREE.Group(); scene.add(body);
 const oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 30);
 const pc = new THREE.PerspectiveCamera(20, 1, 0.05, 60);
-const view = { flat: true, zoom: 0.68, y: 1.3, extra: 0, extraT: 0, a: 0.8 };
+const view = { flat: true, zoom: 0.68, y: 1.3, extra: 0, extraT: 0, a: 0.8, sourceAspect: 0 };
 function frame() {
   const w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return;
@@ -85,7 +88,9 @@ function frame() {
 function cam() {
   if (scn === 'full') {
     // full body: a flat front view sized like your camera picture, so she stands where you stand
-    const a = view.a, z = full.zoom * view.zoom / 0.68;
+    // Fit the entire input width even when embedded in a narrower, fixed-size stage.
+    const a = view.a, fit = Math.max(1, view.sourceAspect / a);
+    const z = full.zoom * view.zoom / 0.68 * fit;
     Object.assign(oc, { top: z / 2, bottom: -z / 2, left: -z * a / 2, right: z * a / 2 });
     oc.up.set(0, 1, 0); oc.position.set(0, 0, 8); oc.lookAt(0, 0, 0); oc.updateProjectionMatrix();
     const d = (z / 2) / Math.tan(THREE.MathUtils.degToRad(pc.fov / 2));
@@ -103,6 +108,14 @@ function cam() {
   oc.updateMatrixWorld(); pc.updateMatrixWorld();
 }
 const ro = new ResizeObserver(frame); ro.observe(stage);
+function syncVideoSize() {
+  const aspect = mode !== 'demo' && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 0;
+  view.sourceAspect = aspect;
+  if (aspect) stage.style.setProperty('--capture-aspect', String(aspect));
+  else stage.style.removeProperty('--capture-aspect');
+  frame();
+}
+vid.addEventListener('resize', syncVideoSize);
 
 // ---------- avatar ----------
 const loader = new GLTFLoader();
@@ -124,9 +137,10 @@ const PRESETS = ['blinkLeft', 'blinkRight', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy
 async function loadVRM(url, label) {
   loading(`Loading ${label}…`);
   try {
-    const gltf = await loader.loadAsync(url, e => loading(e.total
+    const gltf = await loader.loadAsync(url, e => !disposed && loading(e.total
       ? `Loading ${label}… ${Math.round(e.loaded / e.total * 100)}%`
       : `Loading ${label}… ${(e.loaded / 1048576).toFixed(1)} MB`));
+    if (disposed) { VRMUtils.deepDispose(gltf.scene); return; }
     const v = gltf.userData.vrm;
     if (!v) throw new Error('that file is not a VRM avatar');
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
@@ -146,6 +160,7 @@ async function loadVRM(url, label) {
       (arkit.length >= 20 ? `Perfect sync face: ${arkit.length} expression shapes driven directly.` : 'Standard VRM expressions (load a perfect-sync model for full 52-shape faces).'));
     loading('');
   } catch (e) {
+    if (disposed) return;
     loading('');
     say('Could not load the avatar: ' + (e && e.message || e) + '. Check your internet connection, or load your own .vrm file.');
   }
@@ -272,7 +287,7 @@ let waveUntil = 0;
 const opt = { mirror: true, body: true };
 // whole-body limb directions from the body tracker, in your own body frame (used when lying down)
 const limbs = { left: { t: 0 }, right: { t: 0 } };
-let lastFaceT = 0;
+let lastFaceT = null;
 let mode = 'demo';
 
 // ---------- bone helpers ----------
@@ -425,7 +440,8 @@ function drive(t) {
   faceCenter(_F);
   SIDES.forEach(s => {
     const h = hands[s], lb = limbs[s];
-    const live = opt.body && h.c && now - h.t < 500 && h.hits >= 3;
+    const waving = mode === 'demo' && s === 'left' && now < waveUntil;
+    const live = waving || (opt.body && h.c && now - h.t < 500 && h.hits >= 3);
     const armBody = whole && opt.body && lb.armVis && now - lb.t < 700;
     rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (live && !whole ? clamp((h.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (armBody) {
@@ -451,7 +467,7 @@ function drive(t) {
         // the hand tracker, when it sees this hand, gives the wrist direction and which way the palm faces
         reach(s, _H, live ? h.dir : lb.hand, live ? h.palm : null, 0.45, _D.copy(lb.up));
       }
-    } else if (live && !whole) {
+    } else if (waving || (live && !whole)) {
       // where your hand is next to your face on camera = where her hand goes next to her face
       const near = clamp(1 - Math.hypot(h.ox, h.oy) / 1.6, 0, 1);
       // anime faces are short below the eyes and tall above them
@@ -461,7 +477,7 @@ function drive(t) {
       const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
       const hd = s2w(h.dir), pm = s2w(h.palm);
       _H.addScaledVector(_D.copy(hd).normalize(), -palmLen);
-      {
+      if (!whole) {
         // keep the hand inside the shot, like it is inside your camera picture
         const hw = (view.zoom * view.a) / 2 - faceW * 0.5, hh = view.zoom / 2 - faceW * 0.6;
         _H.x = clamp(_H.x, -hw, hw); _H.y = Math.min(_H.y, view.y + hh);
@@ -569,36 +585,43 @@ function smoothQuat(q) {
 let faceL = null, poseL = null, handL = null, lastT = -1, n = 0;
 let base = null, calib = 0, rawHead = null, pose2D = null, poseBase = null, poseCalib = 0;
 let mpLib = null, mpFs = null, poseFullL = null, poseFullLoading = false;
+let trackerLoad = null;
 const makeTask = async (Cls, path, extra) => {
   const o = d => ({ baseOptions: { modelAssetPath: MODELS + path, delegate: d }, runningMode: 'VIDEO', ...extra });
-  try { return await Cls.createFromOptions(mpFs, o('GPU')); } catch (e) { return await Cls.createFromOptions(mpFs, o('CPU')); }
+  let task;
+  try { task = await Cls.createFromOptions(mpFs, o('GPU')); }
+  catch (e) {
+    if (disposed) return null;
+    task = await Cls.createFromOptions(mpFs, o('CPU'));
+  }
+  if (!disposed) return task;
+  task.close();
+  return null;
 };
-// full body mode uses Google's larger, more accurate body model; it loads in the background
+// Keep the lite tracker available while the more accurate full-body model loads.
 async function ensureFullPose() {
-  if (poseFullL || poseFullLoading || !mpLib) return;
+  if (disposed || !poseL || poseFullL || poseFullLoading) return;
   poseFullLoading = true;
   try { poseFullL = await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', { numPoses: 1 }); }
-  catch (e) { /* the light model keeps working */ }
-  poseFullLoading = false;
+  catch (e) { /* the lite model keeps working */ }
+  finally { poseFullLoading = false; }
 }
 async function loadTrackers() {
-  if (faceL) return;
-  loading('Loading face and body trackers…');
-  let mp;
-  try { mp = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ MP + '/vision_bundle.mjs'); }
-  catch (e) { mp = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ MP + '/vision_bundle.js'); }
-  mpLib = mp; mpFs = await mp.FilesetResolver.forVisionTasks(MP + '/wasm');
-  const make = makeTask;
-  faceL = await make(mp.FaceLandmarker, 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+  if (!mpLib) {
+    try { mpLib = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ MP + '/vision_bundle.mjs'); }
+    catch (e) { mpLib = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ MP + '/vision_bundle.js'); }
+  }
+  if (!mpFs) mpFs = await mpLib.FilesetResolver.forVisionTasks(MP + '/wasm');
+  if (disposed) return;
+  faceL ??= await makeTask(mpLib.FaceLandmarker, 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
     { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
-  loading('Loading body tracker…');
-  try {
-    poseL = await make(mp.PoseLandmarker, 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', { numPoses: 1 });
-    loading('Loading hand tracker…');
-    handL = await make(mp.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', { numHands: 2 });
-  } catch (e) { say('Body tracking could not load, so only the face is tracked.'); }
-  loading('');
-  if (scn === 'full' || autoOn) ensureFullPose();
+  // Optional trackers fail independently and are retried on the next start.
+  if (disposed) return;
+  poseL ??= await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+    { numPoses: 1 }).catch(() => null);
+  if (disposed) return;
+  handL ??= await makeTask(mpLib.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    { numHands: 2 }).catch(() => null);
 }
 
 // the face tracker wants an upright face: when you lie sideways in the picture, turn the picture first
@@ -614,6 +637,27 @@ function faceInput() {
   faceDims = { w: sw, h: sh };
   return fcv;
 }
+// A single bad frame should not disable the other trackers. Do not let a
+// persistently broken detector keep the camera on under a false "tracking" status.
+const detectorErrors = new WeakMap();
+function detect(task, image, ts) {
+  try {
+    const result = task.detectForVideo(image, ts);
+    detectorErrors.delete(task);
+    return result;
+  } catch (error) {
+    const consecutive = (detectorErrors.get(task) || 0) + 1;
+    detectorErrors.set(task, consecutive);
+    if (consecutive < 5) return {};
+    if (task === faceL) faceL = null;
+    if (task === poseL) poseL = null;
+    if (task === poseFullL) poseFullL = null;
+    if (task === handL) handL = null;
+    task.close();
+    throw error;
+  }
+}
+
 // Running every tracker on every camera frame can take longer than one screen frame on
 // slower computers and phones, which makes the avatar lag. The time each pass takes is
 // measured; when it is slow, the trackers take turns on alternate frames instead.
@@ -626,17 +670,19 @@ function track() {
   try {
     if (scn === 'full') {
       const pl = poseFullL || poseL;
-      if (pl) onPoseBody(pl.detectForVideo(vid, ts));
-      if (!heavy || !odd) onFace(faceL.detectForVideo(faceInput(), ts));
-      if (opt.body && handL && (!heavy || odd)) onHands(handL.detectForVideo(vid, ts));
+      if (pl) onPoseBody(detect(pl, vid, ts));
+      if (!heavy || !odd) onFace(detect(faceL, faceInput(), ts));
+      if (opt.body && handL && (!heavy || odd)) onHands(detect(handL, vid, ts));
     } else {
-      if (!heavy || !odd) { faceDims = { w: vid.videoWidth || 4, h: vid.videoHeight || 3 }; onFace(faceL.detectForVideo(vid, ts)); }
-      if (opt.body) {
-        if (handL && (!heavy || odd)) onHands(handL.detectForVideo(vid, ts));
-      }
-      if (poseL && (opt.body || autoOn) && n % 3 === 0) onPose(poseL.detectForVideo(vid, ts));
+      if (!heavy || !odd) onFace(detect(faceL, faceInput(), ts));
+      if (opt.body && handL && (!heavy || odd)) onHands(detect(handL, vid, ts));
+      if (poseL && (opt.body || autoOn) && n % 3 === 0) onPose(detect(poseL, vid, ts));
     }
-  } catch (e) { /* skip a bad frame */ }
+  } catch (error) {
+    stopTracking();
+    say('Tracking stopped. Restart to reload the tracker. ' + (error?.message || error));
+    return;
+  }
   // average pass time; switch with a gap so it does not flip back and forth
   trackMs += (performance.now() - ts - trackMs) * 0.1;
   if (!heavy && trackMs > 22) heavy = true;
@@ -651,6 +697,13 @@ const _rq = new THREE.Quaternion();
 let baseQ = null, bsNeutral = null, bsCalibN = 0, gazeNeutral = null;
 // your resting face: some faces rest half-blinking or with the mouth a little open, so expressions are measured from it
 function resetFaceCalib() { bsNeutral = null; bsCalibN = 0; gazeNeutral = null; }
+function neutralFace() {
+  lastFaceT = rawHead = faceRef = null;
+  full.headQ = full.headFwd = null;
+  full.headT = 0;
+  T.yaw = T.pitch = T.roll = T.lean = T.gx = T.gy = 0;
+  for (const key in E) E[key] = 0;
+}
 function onFace(r) {
   if (!r.faceLandmarks?.length) return;
   lastFaceT = performance.now();
@@ -748,10 +801,11 @@ function onFace(r) {
 // pose landmark indexes for the user's own left and right side
 const U = { L: { sh: 11, el: 13, wr: 15, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, ix: 20, pk: 18 } };
 function onPose(r) {
-  if (!r.worldLandmarks?.length) { pose2D = null; return; }
+  if (!r.worldLandmarks?.length) { pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   pose2D = N;
-  autoSee(r.landmarks[0]);
+  autoSee(r.landmarks[0], r.worldLandmarks[0]);
+  if (scn === 'full') return;
   const mx = opt.mirror ? -1 : 1;
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
   const V = i => new THREE.Vector3(mx * W[i].x, -W[i].y, -W[i].z);
@@ -781,11 +835,12 @@ const BIDS = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27, ix: 19, pk: 
 const _bm2 = new THREE.Matrix4();
 function onPoseBody(r) {
   const now = performance.now();
-  if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; return; }
+  if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   const V = i => new THREE.Vector3(W[i].x, -W[i].y, -W[i].z);
   const vis = (...ids) => Math.min(...ids.map(i => N[i].visibility ?? 0));
-  autoSee(r.landmarks[0]);   // raw: the smoothed points trail behind when you move fast
+  autoSee(r.landmarks[0], r.worldLandmarks[0]);
+  if (scn !== 'full') return;
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, mx = opt.mirror ? -1 : 1;
   if (vis(11, 12) < 0.6) return;
   const hipsSeen = vis(23, 24) > 0.6;
@@ -825,7 +880,7 @@ function onPoseBody(r) {
   // size and place: your torso in the picture sets the zoom, your hips set where she stands
   full.zoomT = clamp(torsoLen / (torsoPx / vh), 1.3, 6);
   const Z = full.zoomT * view.zoom / 0.68;
-  full.posT.set(clamp(mx * (mh.x - vw / 2) / vh * Z, -Z * view.a * 0.42, Z * view.a * 0.42), clamp(-(mh.y - vh / 2) / vh * Z, -Z * 0.45, Z * 0.45), 0);
+  full.posT.set(clamp(mx * (mh.x - vw / 2) / vh * Z, -Z * (vw / vh) * 0.46, Z * (vw / vh) * 0.46), clamp(-(mh.y - vh / 2) / vh * Z, -Z * 0.45, Z * 0.45), 0);
   // standing with your feet in view: her feet go where your ankles are in the picture
   const anklesSeen = vis(27, 28) > 0.6 && f.up.y > 0.75 && N[27].y * vh > mh.y && N[28].y * vh > mh.y;
   full.ankleY = anklesSeen ? -((Math.max(N[27].y, N[28].y) * vh) - vh / 2) / vh * Z : null;
@@ -947,43 +1002,65 @@ function onHands(r) {
 }
 
 // ---------- sources: camera or a video file ----------
-async function start(fn, kind) {
-  try {
-    await fn();
-    await loadTrackers();
-    base = null; baseQ = null; calib = 0; poseBase = null; poseCalib = 0; resetFaceCalib(); filters.clear(); qPrevOk = false; mode = kind;
-    say(kind !== 'cam' ? 'Tracking the person in your video.'
+function resetTracking() {
+  mode = 'demo';
+  trackingWarning = '';
+  autoFraming.reset();
+  lastT = -1; n = 0; waveUntil = 0;
+  filters.clear(); qPrevOk = false;
+  base = baseQ = poseBase = pose2D = null;
+  calib = poseCalib = faceRot = 0;
+  resetFaceCalib();
+  neutralFace();
+  T.bodyRoll = T.bodyYaw = 0;
+  full.t = full.footOff = full.mpp = 0;
+  full.bones = {}; full.ankleY = null;
+  full.cqT.identity();
+  for (const s of SIDES) {
+    hands[s] = { t: 0, c: null };
+    limbs[s] = { t: 0 };
+  }
+  if (scn === 'full') idleFull();
+  syncVideoSize();
+}
+
+const capture = createCapture(vid, {
+  reset: resetTracking,
+  starting(kind) {
+    on.starting?.(kind);
+    say(kind === 'cam' ? 'Starting camera…' : 'Opening video…');
+  },
+  load() {
+    loading('Loading motion trackers.');
+    // A replacement source may arrive while the same models are still loading.
+    return trackerLoad ??= loadTrackers().finally(() => { trackerLoad = null; });
+  },
+  started(kind) {
+    mode = kind;
+    syncVideoSize();
+    loading('');
+    const missing = [];
+    if (!poseL) missing.push('body');
+    if (!handL) missing.push('hand');
+    if (missing.length) trackingWarning = 'Missing ' + missing.join(' and ') + ' tracking. Stop and restart to retry. ';
+    if (scn === 'full' || autoOn) ensureFullPose();
+    say(kind === 'video' ? 'Tracking the person in your video.'
       : scn === 'full' ? 'Tracking you now. Stand back so you show from head to feet, with the room lit.'
       : 'Tracking you now. Sit back so your shoulders show, look at the screen, and press Recenter if the head pose looks off.');
     on.tracking?.(kind);
-  } catch (e) {
+  },
+  stopped(message) {
     loading('');
-    mode = 'demo';
     on.tracking?.(null);
-    const blocked = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-    say(blocked
-      ? 'The camera is blocked here. Open the page over https in Chrome, Edge or Safari and allow camera access.'
-      : 'Could not start tracking (' + (e && e.message || e) + '). It needs an internet connection the first time.');
+    say(message);
   }
+});
+const { startCamera, useVideoFile, stopTracking } = capture;
+async function loadAvatarFile(file) {
+  const url = URL.createObjectURL(file);
+  try { await loadVRM(url, file.name); }
+  finally { URL.revokeObjectURL(url); }
 }
-function stopSource() {
-  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-  if (vid.srcObject) { vid.srcObject.getTracks?.().forEach(t => t.stop()); vid.srcObject = null; }
-  if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; vid.removeAttribute('src'); }
-}
-const startCamera = () => start(async () => {
-  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera'), { name: 'SecurityError' });
-  stopSource();
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 960, height: 720 }, audio: false });
-  vid.srcObject = stream; vid.loop = false; vid.muted = true; vid.playsInline = true; await vid.play();
-}, 'cam');
-const useVideoFile = file => start(async () => {
-  stopSource();
-  videoUrl = URL.createObjectURL(file);
-  vid.src = videoUrl; vid.loop = true; vid.muted = true; vid.playsInline = true; await vid.play();
-}, 'video');
-function stopTracking() { stopSource(); mode = 'demo'; on.tracking?.(null); say('Camera off.'); }
-const loadAvatarFile = file => loadVRM(URL.createObjectURL(file), file.name);
 const onDragOver = e => e.preventDefault();
 const onDrop = e => {
   e.preventDefault();
@@ -1012,58 +1089,36 @@ function loop() {
   // smoothing follows real time, even when a slow phone draws only a few frames a second
   fsc = clamp(rawDt * 60, 0.25, 15);
   if (vrm) {
-    if (mode === 'demo') demo(t); else track();
+    if (mode === 'demo') demo(t);
+    else {
+      track();
+      // Brief detection gaps are normal. Longer gaps should ease back to neutral.
+      if (lastFaceT != null && performance.now() - lastFaceT > 500) neutralFace();
+    }
     drive(t);
     vrm.update(dt);
   }
   renderer.render(scene, view.flat ? oc : pc);
 }
-// ---------- auto: sitting shows the upper body, standing up shows the full body ----------
-// Like a real video call: when your legs come into the camera picture (you stood up and
-// stepped back), she stands up too; when they leave it (you sat down close), she sits back.
+// ---------- automatic framing ----------
 let autoOn = opts.mode === 'auto' || opts.mode == null;
-let autoSince = 0, autoWant = null, autoFadeT = 0;
-function autoSee(N) {
-  if (!autoOn || mode === 'demo' || autoFadeT) return;
-  const v = i => N[i].visibility ?? 0;
-  const inside = i => N[i].x > 0.02 && N[i].x < 0.98 && N[i].y > 0.02 && N[i].y < 0.97;
-  if (v(11) < 0.5 || v(12) < 0.5) return;            // nobody clearly in view: keep what we have
-  const sy = (N[11].y + N[12].y) / 2, hy = (N[23].y + N[24].y) / 2, torso = Math.abs(hy - sy) || 0.2;
-  const hips = v(23) > 0.55 && v(24) > 0.55 && inside(23) && inside(24) && hy > sy;
-  const knee = i => v(i) > 0.65 && inside(i) && N[i].y > hy + 0.2 * torso;
-  // 1) stepped back: head, hips and both knees in the picture
-  const legs = hips && knee(25) && knee(26) && inside(11) && inside(12);
-  // 2) stood up at the laptop: the camera now sees your belly and hips, and your
-  //    shoulders or head have gone up to the top edge of the picture
-  const headUp = sy < 0.2 || N[0].y < 0.04 || v(0) < 0.5;
-  const atDesk = hips && headUp && torso > 0.3;
-  const want = legs || atDesk ? 'full' : 'desk';
-  const now = performance.now();
-  if (want === scn) { autoWant = null; return; }
-  if (want !== autoWant) { autoWant = want; autoSince = now; return; }
-  // stand up after 0.7 s of legs in view, sit back after 1.2 s without them
-  if (now - autoSince < (want === 'full' ? 700 : 1200)) return;
-  autoWant = null;
-  autoSwitch(want);
-}
-function autoSwitch(s) {
-  // a short fade hides the camera cut, like a call app switching framing
-  autoFadeT = 1;
-  cv.style.transition = 'opacity .22s ease';
-  cv.style.opacity = '0';
-  setTimeout(() => {
-    if (disposed) return;
-    setScene(s, true);
-    say(s === 'full' ? 'You stood up, so she shows her full body.' : 'You sat down, so she is back at the desk.');
-    cv.style.opacity = '1';
-    setTimeout(() => { autoFadeT = 0; }, 400);
-  }, 230);
+const autoFraming = createAutoFraming();
+function autoSee(points, world) {
+  if (!autoOn || mode === 'demo') return;
+  const next = autoFraming.observe(points, world, scn, performance.now());
+  if (!next) return;
+  // Commit synchronously. A later manual selection always has the last word.
+  setScene(next, true);
+  say(next === 'full' ? 'Switched to full body.' : 'Switched to upper body.');
 }
 
 function setScene(s, quiet) {
   if (s === scn) return;
   scn = s;
   if (s !== 'full') faceRot = 0;
+  // Desk hand positions are relative to the face, full-body hands use pose wrists.
+  for (const side of SIDES) hands[side] = { t: 0, c: null };
+  pose2D = faceRef = null;
   limbs.left.armVis = limbs.right.armVis = limbs.left.legVis = limbs.right.legVis = false;
   base = null; baseQ = null; calib = 0; full.t = 0; full.footOff = 0;
   if (s === 'full') ensureFullPose();
@@ -1101,7 +1156,9 @@ function dispose() {
   ro.disconnect();
   stage.removeEventListener('dragover', onDragOver);
   stage.removeEventListener('drop', onDrop);
-  stopSource();
+  capture.dispose();
+  vid.removeEventListener('resize', syncVideoSize);
+  stage.style.removeProperty('--capture-aspect');
   if (vrm) { body.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); vrm = null; }
   for (const L of [faceL, poseL, handL, poseFullL]) { try { L?.close(); } catch (e) { } }
   renderer.dispose();
@@ -1116,7 +1173,7 @@ const api = {
   startCamera, useVideoFile, stopTracking, loadAvatarFile, waveTest, recenter, dispose,
   setCharacter: c => pickChar(c === 'boy' ? 'b' : 'g'),
   setMode: m => {
-    autoOn = m === 'auto'; autoWant = null;
+    autoOn = m === 'auto'; autoFraming.reset();
     if (autoOn) { if (mpLib) ensureFullPose(); return; }
     setScene(m === 'full' ? 'full' : 'desk');
   },
@@ -1132,7 +1189,7 @@ if (opts.debug) {
   const _w = new THREE.Vector3(), _wq = new THREE.Quaternion();
   const W = n => { const b = rig[n]; if (!b) return null; b.getWorldPosition(_w); return _w.clone(); };
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
-  api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoWant = null; }, pickChar, scn: () => scn,
+  api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,
     setE: o => { for (const k in E) E[k] = 0; for (const [std, a] of arkit) if (std in o) E[a] = o[std]; for (const k in o) if (PRESETS.includes(k) && hasPreset.has(k)) E[k] = o[k]; },

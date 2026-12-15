@@ -20,6 +20,7 @@ export interface AnimeAvatarProps {
   debug?: boolean;
   onStatus?: (text: string) => void;
   onMeta?: (text: string) => void;
+  onStarting?: (source: NonNullable<TrackingSource>) => void;
   onTracking?: (source: TrackingSource) => void;
   /** Called when the framing changes, including automatic sit/stand switches. */
   onScene?: (scene: Scene) => void;
@@ -61,6 +62,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
           status: t => propsRef.current.onStatus?.(t),
           loading: t => setLoadingText(t),
           meta: t => propsRef.current.onMeta?.(t),
+          starting: s => propsRef.current.onStarting?.(s),
           tracking: s => propsRef.current.onTracking?.(s),
           scene: s => { setScene(s); propsRef.current.onScene?.(s); }
         }

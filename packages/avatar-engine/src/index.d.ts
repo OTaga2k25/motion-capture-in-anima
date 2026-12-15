@@ -11,6 +11,8 @@ export interface AvatarEngineEvents {
   loading?: (text: string) => void;
   /** A line describing the loaded avatar and its licence holder. */
   meta?: (text: string) => void;
+  /** The user can cancel while camera permission or model loading is pending. */
+  starting?: (source: NonNullable<TrackingSource>) => void;
   /** Tracking started ('cam' or 'video') or stopped (null). */
   tracking?: (source: TrackingSource) => void;
   /** An avatar finished loading. */

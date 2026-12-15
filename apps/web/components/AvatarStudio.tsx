@@ -37,7 +37,10 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
   const [zoom, setZoom] = useState(0.68);
   const [outfit, setOutfit] = useState<Outfit>({ top: null, bottom: null });
   const [showCamera, setShowCamera] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [starting, setStarting] = useState<TrackingSource>(null);
   const [tracking, setTracking] = useState<TrackingSource>(null);
+  const source = starting ?? tracking;
   const [status, setStatus] = useState('Move your finger or mouse over the scene and the avatar looks at it. Tap Wave test to see the arm move. Press Start camera for full face and body tracking.');
   const [meta, setMeta] = useState('');
 
@@ -81,8 +84,8 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
         </div>
         <div className="chips" role="group" aria-label="Scene">
           <button id="sc-auto" className={mode === 'auto' ? 'on' : ''} onClick={() => setMode('auto')}
-            title="Sit and she sits; stand up with your legs in view and she stands up"
-            aria-label={mode === 'auto' ? `Auto, now ${scene === 'full' ? 'standing' : 'sitting'}` : 'Auto'}>Auto</button>
+            title="Switch framing when a seated or standing pose is clear"
+            aria-label={mode === 'auto' ? `Auto, now ${scene === 'full' ? 'full body' : 'upper body'}` : 'Auto'}>Auto</button>
           <button id="sc-desk" className={mode === 'upper' ? 'on' : ''} onClick={() => setMode('upper')}>Upper body</button>
           <button id="sc-full" className={mode === 'full' ? 'on' : ''} onClick={() => setMode('full')}>Full body</button>
         </div>
@@ -92,19 +95,30 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
         <AnimeAvatar ref={avatar} character={character} mode={mode} background={background} mirror={mirror}
           trackBody={trackBody} flatCamera={flatCamera} zoom={zoom} outfit={outfit} showCamera={showCamera}
           avatars={avatars} debug={debug} onStatus={setStatus} onMeta={setMeta} onScene={setScene}
-          onTracking={s => { setTracking(s); if (s === 'video') setShowCamera(true); }} onReady={e => onEngine?.(e)} />
+          onStarting={s => { setStarting(s); setShowCamera(false); }}
+          onTracking={s => { setStarting(null); setTracking(s); setShowCamera(s === 'video'); }}
+          onReady={e => { setReady(true); onEngine?.(e); }} />
       )}
 
       <p id="msg" aria-live="polite">{status}</p>
       <div className="bar">
-        <button id="cam" className="main" onClick={() => avatar.current?.startCamera()}>{tracking === 'cam' ? 'Camera on' : 'Start camera'}</button>
+        <button id="cam" className="main" disabled={!ready}
+          onClick={() => source === 'cam' ? avatar.current?.stopTracking() : avatar.current?.startCamera()}>
+          {starting === 'cam' ? 'Cancel camera' : source === 'cam' ? 'Stop camera' : 'Start camera'}
+        </button>
+        {source === 'video' && (
+          <button id="stop-video" onClick={() => avatar.current?.stopTracking()}>
+            {starting ? 'Cancel video' : 'Stop video'}
+          </button>
+        )}
         <label className="btn">Use a selfie video<input id="vf" type="file" accept="video/*"
-          onChange={e => { const f = e.target.files?.[0]; if (f) avatar.current?.useVideoFile(f); }} /></label>
+          disabled={!ready} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) avatar.current?.useVideoFile(f); }} /></label>
         <label className="btn">Load my VRM avatar<input id="mf" type="file" accept=".vrm"
           onChange={e => { const f = e.target.files?.[0]; if (f) avatar.current?.loadAvatarFile(f); }} /></label>
         <button id="wv" onClick={() => avatar.current?.waveTest()}>Wave test</button>
         <button id="rc" onClick={() => avatar.current?.recenter()}>Recenter</button>
-        <button id="pvb" className={showCamera ? 'on' : ''} onClick={() => setShowCamera(v => !v)}>{showCamera ? 'Hide camera' : 'Show camera'}</button>
+        <button id="pvb" disabled={!tracking || !!starting} aria-pressed={showCamera}
+          className={showCamera ? 'on' : ''} onClick={() => setShowCamera(v => !v)}>{showCamera ? 'Hide preview' : 'Show preview'}</button>
       </div>
       <div className="set">
         <label><input type="checkbox" id="o2d" checked={flatCamera} onChange={e => setFlatCamera(e.target.checked)} /> Flat 2D camera</label>
