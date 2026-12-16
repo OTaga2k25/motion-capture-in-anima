@@ -58,3 +58,26 @@ import AnimeAvatar from '@/components/avatar/AnimeAvatar';
 - **Auto-pause.** Leaving the tab or app pauses the camera immediately. Coming back does not restart it by itself.
 - Phone detection reports only phones. Nothing from the real phone or room is drawn.
 
+## Anime circle (anonymous community), first version
+
+Open `/community`. Students join with an email code, pick a made-up name and the girl or boy avatar, and post to a group feed with likes and comments. Nobody (not even admins in the app) sees an email, phone number or real name.
+
+- **Anime selfies only:** pictures in posts come from the anime camera (only the avatar drawing). There is no real-photo upload.
+- **Give-away blocker:** phone numbers, emails, @handles and chat links are refused in names, posts and comments (checked in the app and again in the database).
+- **Safety:** report a post or a student, block a student, and an Admin tab to hide posts, suspend accounts and close reports.
+
+### Demo mode (works now)
+
+With no settings, everything is saved only in that browser, and the 6-digit code is shown on screen instead of emailed. The first account made in a browser is the admin, so the admin page can be shown.
+
+### Go live with Supabase (free tier)
+
+1. Create a project at supabase.com.
+2. In the SQL editor, run `supabase/migrations/0001_community.sql`.
+3. Authentication > Email: make sure email sign-in is on. In Email Templates > Magic Link, include `{{ .Token }}` so students get a 6-digit code.
+4. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the Project URL and anon key (Project Settings > API).
+5. `npm install`, then `npm run dev`. The yellow demo banner disappears.
+6. Make the first admin in the SQL editor: `update public.profiles set role = 'admin' where handle = 'TheirName';`
+
+Tests: `npm test --workspace @anime/web`.
+

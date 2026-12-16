@@ -62,6 +62,8 @@ export interface AvatarEngine {
   /** Turns the camera back on after a pause. Never happens by itself. */
   resume(): Promise<void>;
   readonly paused: boolean;
+  /** An anime selfie: only the avatar drawing on a soft background, never the camera picture. */
+  snapshot(size?: number, colors?: [string, string]): Promise<Blob | null>;
   waveTest(): void;
   recenter(): void;
   dispose(): void;

@@ -18,6 +18,7 @@ export default function StudioHeader({
   return (
     <header className={styles.header}>
       <h1>Anime mirror 3D</h1>
+      <a href="/community" className={styles.community}>Anime circle →</a>
       <div className={styles.chips} role="group" aria-label="Character">
         <button id="ch-g" aria-pressed={character === 'girl'} onClick={() => onCharacter('girl')}>Girl</button>
         <button id="ch-b" aria-pressed={character === 'boy'} onClick={() => onCharacter('boy')}>Boy</button>

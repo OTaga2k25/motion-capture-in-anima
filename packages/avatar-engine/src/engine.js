@@ -1389,6 +1389,23 @@ const api = {
   /** Turns the camera back on after a pause. */
   resume,
   get paused() { return !!pausedFrom; },
+  /**
+   * An anime selfie: only the 3D avatar drawing on a soft background, never the camera picture.
+   * Square, `size` pixels, as a WebP (or PNG) Blob.
+   */
+  snapshot(size = 480, colors = ['#ffe3ec', '#ffc2d6']) {
+    renderer.render(scene, view.flat ? oc : pc);   // draw now, so the picture is current
+    const out = document.createElement('canvas');
+    out.width = out.height = size;
+    const g = out.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, size);
+    bg.addColorStop(0, colors[0]); bg.addColorStop(1, colors[1]);
+    g.fillStyle = bg; g.fillRect(0, 0, size, size);
+    // the top-centre square of the stage holds her head and shoulders
+    const w = cv.width, h = cv.height, s = Math.min(w, h);
+    g.drawImage(cv, (w - s) / 2, scn === 'full' ? 0 : Math.max(0, (h - s) * 0.15), s, s, 0, 0, size, size);
+    return new Promise(res => out.toBlob(b => b ? res(b) : out.toBlob(res, 'image/png'), 'image/webp', 0.85));
+  },
   get tracking() { return mode === 'demo' || mode === 'paused' ? null : mode; }
 };
 if (opts.debug) {

@@ -151,3 +151,9 @@
   border-color: #ff9ab8;
   font-weight: 800;
 }
+
+.community {
+  color: var(--acc);
+  font-weight: 800;
+  text-decoration: underline;
+}
