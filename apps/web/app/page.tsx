@@ -1,5 +1,5 @@
-import AvatarStudio from '../components/AvatarStudio';
+import AvatarStudio from '@/features/studio/AvatarStudio';
 
-export default function Page() {
+export default function HomePage() {
   return <AvatarStudio />;
 }

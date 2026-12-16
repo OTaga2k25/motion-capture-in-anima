@@ -1,0 +1,145 @@
+.studio {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  transition: background .4s;
+}
+
+.studio[data-background="blue"] {
+  --bg: light-dark(#eef4ff, #0c1430);
+  --ink: light-dark(#10224d, #e5eeff);
+  --acc: #3f7bff;
+  --soft: light-dark(#dde8ff, #16224a);
+}
+
+.studio button,
+.file {
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  border: 2px solid var(--acc);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio button:focus-visible,
+.file:focus-within,
+.studio input:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.studio button[aria-pressed=true],
+.studio button.primary {
+  background: var(--acc);
+  color: #fff;
+}
+
+.studio button:disabled,
+.file:has(input:disabled) {
+  opacity: .55;
+  cursor: default;
+}
+
+.header {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 16px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.header h1 {
+  font-size: 32px;
+  line-height: 1.05;
+  margin: 0;
+  font-weight: 800;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 10px 16px 0;
+  font-size: 15px;
+  min-height: 2.6em;
+}
+
+.bar {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 16px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bar input[type=file] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.settings {
+  max-width: 760px;
+  margin: 0 auto 28px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  border-top: 2px solid var(--soft);
+}
+
+.settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.settings input[type=checkbox] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--acc);
+}
+
+.settings input[type=range] {
+  width: 140px;
+  accent-color: var(--acc);
+}
+
+.settings input[type=color] {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--acc);
+  border-radius: 12px;
+  background: none;
+}
+
+.meta {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 16px 24px;
+  font-size: 13px;
+  opacity: .75;
+}

@@ -12,21 +12,25 @@ See [docs](docs/README.md) for six images that explain how it works.
 
 Open the GitHub Pages site, allow the camera, sit back so your shoulders are in view, and press **Recenter**.
 
-## Next.js version (new)
+## Next.js studio
 
-The app is now also a Next.js project. The old single-page version stays: `index.html` is still the live GitHub Pages site, and the saved versions stay on the `v1.0` to `v4.0` branches.
+The npm workspaces share one install and build. The studio is available at both `/` and `/studio`. The standalone GitHub Pages site still uses the root `index.html`, and the saved versions stay on the `v1.0` to `v4.0` branches.
 
+```text
+apps/web/
+  app/                      Routes, root layout and global styles
+  components/avatar/        Reusable VRM stage, appearance types and stage styles
+  features/studio/          Studio screen, controls, settings and saved preferences
+packages/avatar-engine/
+  src/                      Camera capture, tracking, pose solving and rendering
+  test/                     Engine regression tests
 ```
-apps/web/                  Next.js app (App Router, TypeScript)
-  app/page.tsx             the page
-  components/AvatarStudio.tsx   controls: character, room, mode, outfit colours
-  components/AnimeAvatar.tsx    the avatar stage, reusable in any screen
-packages/avatar-engine/    tracking and avatar engine (three.js, VRM, MediaPipe), shared by web and later the apps
-```
 
-Run it on your computer (Node 20 or newer):
+Keep route files thin. Use `@/` for imports within `apps/web` and import the engine through `@anime/avatar-engine`. The stage creates and disposes the engine in the browser. Studio preferences stay in local storage.
 
-```
+Run these commands from the repository root with Node.js 20.9 or newer.
+
+```sh
 npm install
 npm run dev
 ```
@@ -35,9 +39,11 @@ Then open http://localhost:3000. Login is not added yet.
 
 **Auto mode (default):** like a real video call. Sit close to the camera and she sits at her desk; stand up (at the laptop, or step back so your legs show) and she stands up too; sit back down and she returns to the desk. Upper body and Full body still fix the view by hand.
 
-Use the avatar in another screen:
+To reuse the avatar in another client component, import the stage directly.
 
 ```tsx
+import AnimeAvatar from '@/components/avatar/AnimeAvatar';
+
 <AnimeAvatar character="girl" mode="upper" background="pink" ref={ref} />
 // ref.current.startCamera()
 ```

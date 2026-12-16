@@ -3,8 +3,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { AvatarEngine, Character, Mode, Scene, TrackingSource } from '@anime/avatar-engine';
 import { ROOMS_SVG, DESK_SVG } from '@anime/avatar-engine';
-
-export type Background = 'pink' | 'blue' | 'green';
+import { backgroundCodes, type Background, type Outfit } from './appearance';
+import styles from './AnimeAvatar.module.css';
 
 export interface AnimeAvatarProps {
   character: Character;
@@ -14,7 +14,7 @@ export interface AnimeAvatarProps {
   trackBody?: boolean;
   flatCamera?: boolean;
   zoom?: number;
-  outfit?: { top: string | null; bottom: string | null };
+  outfit?: Outfit;
   showCamera?: boolean;
   /** Anime phone in her hand when you hold one (default on). */
   phone?: boolean;
@@ -31,8 +31,6 @@ export interface AnimeAvatarProps {
 
 export type AnimeAvatarHandle = Pick<AvatarEngine,
   'startCamera' | 'useVideoFile' | 'stopTracking' | 'loadAvatarFile' | 'waveTest' | 'recenter'> & { engine: AvatarEngine | null };
-
-const BG_CODE: Record<Background, string> = { pink: 'g', blue: 'b', green: 'gs' };
 
 /** The anime avatar stage: room, avatar, desk and camera preview. Runs only in the browser. */
 const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function AnimeAvatar(props, ref) {
@@ -78,7 +76,9 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
       engine.setOutfit('bottom', p.outfit?.bottom ?? null);
       engineRef.current = engine;
       p.onReady?.(engine);
-    }).catch(e => setLoadingText('The 3D engine did not load: ' + (e?.message || e)));
+    }).catch(e => {
+      if (!cancelled) setLoadingText('The 3D engine did not load. ' + (e?.message || e));
+    });
     return () => { cancelled = true; engine?.dispose(); engineRef.current = null; };
   }, []);
 
@@ -104,14 +104,14 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   }), []);
 
   return (
-    <div id="stage" ref={stageRef} data-c={BG_CODE[props.background]} data-m={scene === 'full' ? 'full' : 'desk'}>
+    <div id="stage" className={styles.stage} ref={stageRef} data-c={backgroundCodes[props.background]} data-m={scene === 'full' ? 'full' : 'desk'}>
       <svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ROOMS_SVG }} />
-      <div id="floor" />
+      <div id="floor" className={styles.floor} />
       <canvas id="cv" ref={canvasRef} aria-label="3D anime avatar that copies your face and body" />
-      <svg id="fg" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DESK_SVG }} />
-      <video id="pv" ref={videoRef} playsInline muted className={props.showCamera ? 'show' : undefined}
-        style={{ transform: props.mirror ?? true ? 'scaleX(-1)' : 'none' }} />
-      <div id="load">{loadingText}</div>
+      <svg id="fg" className={styles.foreground} viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DESK_SVG }} />
+      <video id="pv" ref={videoRef} playsInline muted className={props.showCamera ? `${styles.preview} show` : styles.preview}
+        style={{ transform: (props.mirror ?? true) ? 'scaleX(-1)' : 'none' }} />
+      <div id="load" className={styles.loading}>{loadingText}</div>
     </div>
   );
 });

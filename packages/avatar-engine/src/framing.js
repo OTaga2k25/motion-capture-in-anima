@@ -46,10 +46,14 @@ export function createAutoFraming() {
     return null;
   }
 
-  function observe(points, world, scene, now) {
+  function observe(points, world, scene, now, faceHeightRatio = 0) {
     if (now - last > 500) candidate = null;
     last = now;
-    const want = points ? classify(points, world, scene) : null;
+    // A face filling the frame is stronger evidence than extrapolated hip or
+    // knee landmarks. Keep a dead band so leaning at a desk won't toggle modes.
+    const close = scene === 'full' && faceHeightRatio > 0.25;
+    const want = close ? 'desk' : scene === 'desk' && faceHeightRatio > 0.19
+      ? null : points ? classify(points, world, scene) : null;
     if (want === 'full') standingY = (points[11].y + points[12].y) / 2;
     if (!want || want === scene) {
       candidate = null;
@@ -60,7 +64,7 @@ export function createAutoFraming() {
       since = now;
       return null;
     }
-    if (now - since < (want === 'full' ? 700 : 1200)) return null;
+    if (now - since < (close ? 300 : want === 'full' ? 700 : 850)) return null;
     candidate = null;
     if (want === 'desk') standingY = null;
     return want;
