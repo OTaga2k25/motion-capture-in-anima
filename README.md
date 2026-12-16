@@ -49,3 +49,12 @@ import AnimeAvatar from '@/components/avatar/AnimeAvatar';
 ```
 
 **Phone in hand:** hold your phone and she holds an anime phone in the same hand, screen facing the same way as yours. Google's object detector runs on your device about three times a second and is only allowed to report phones; nothing from your camera picture is shown or sent. Turn it off with the "Phone in hand" setting.
+
+## Privacy
+
+- **Nothing leaves the device.** The camera picture is processed on the phone or laptop. Only the anime character is shown; no video is recorded, saved or uploaded.
+- **One-person lock.** The avatar follows one person. Anyone else seen in the room, and their hands, are ignored, even when you step out for a moment. After 3 seconds without you, the next person can be tracked.
+- **Pause camera** (button, or the P key). Turns the camera off at once (its light goes out). She sits still with a "Be right back" sign. Only a tap turns it back on.
+- **Auto-pause.** Leaving the tab or app pauses the camera immediately. Coming back does not restart it by itself.
+- Phone detection reports only phones. Nothing from the real phone or room is drawn.
+

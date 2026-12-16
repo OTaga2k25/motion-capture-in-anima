@@ -26,11 +26,13 @@ export interface AnimeAvatarProps {
   onTracking?: (source: TrackingSource) => void;
   /** Called when the framing changes, including automatic sit/stand switches. */
   onScene?: (scene: Scene) => void;
+  /** Privacy pause on or off ('hidden' when the tab or app was left). */
+  onPaused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
   onReady?: (engine: AvatarEngine) => void;
 }
 
 export type AnimeAvatarHandle = Pick<AvatarEngine,
-  'startCamera' | 'useVideoFile' | 'stopTracking' | 'loadAvatarFile' | 'waveTest' | 'recenter'> & { engine: AvatarEngine | null };
+  'startCamera' | 'useVideoFile' | 'stopTracking' | 'loadAvatarFile' | 'waveTest' | 'recenter' | 'pause' | 'resume'> & { engine: AvatarEngine | null };
 
 /** The anime avatar stage: room, avatar, desk and camera preview. Runs only in the browser. */
 const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function AnimeAvatar(props, ref) {
@@ -42,6 +44,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   propsRef.current = props;
   const [loadingText, setLoadingText] = useState('Loading 3D engine…');
   const [scene, setScene] = useState<Scene>(props.mode === 'full' ? 'full' : 'upper');
+  const [paused, setPaused] = useState(false);
 
   // create the engine once; it loads three.js and the avatar in the browser
   useEffect(() => {
@@ -64,7 +67,8 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
           meta: t => propsRef.current.onMeta?.(t),
           starting: s => propsRef.current.onStarting?.(s),
           tracking: s => propsRef.current.onTracking?.(s),
-          scene: s => { setScene(s); propsRef.current.onScene?.(s); }
+          scene: s => { setScene(s); propsRef.current.onScene?.(s); },
+          paused: (v, why) => { setPaused(v); propsRef.current.onPaused?.(v, why); }
         }
       });
       engine.setMirror(p.mirror ?? true);
@@ -100,7 +104,9 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
     stopTracking: () => engineRef.current?.stopTracking(),
     loadAvatarFile: (f: File) => engineRef.current?.loadAvatarFile(f) ?? Promise.resolve(),
     waveTest: () => engineRef.current?.waveTest(),
-    recenter: () => engineRef.current?.recenter()
+    recenter: () => engineRef.current?.recenter(),
+    pause: () => engineRef.current?.pause() ?? false,
+    resume: () => engineRef.current?.resume() ?? Promise.resolve()
   }), []);
 
   return (
@@ -111,6 +117,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
       <svg id="fg" className={styles.foreground} viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: DESK_SVG }} />
       <video id="pv" ref={videoRef} playsInline muted className={props.showCamera ? `${styles.preview} show` : styles.preview}
         style={{ transform: (props.mirror ?? true) ? 'scaleX(-1)' : 'none' }} />
+      {paused && <div id="brb" className={styles.brb} role="status">Be right back</div>}
       <div id="load" className={styles.loading}>{loadingText}</div>
     </div>
   );

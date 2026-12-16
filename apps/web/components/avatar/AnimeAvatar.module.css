@@ -96,3 +96,21 @@
 .stage[data-m=full] .floor { display: block; }
 
 .stage[data-m=full] .foreground { display: none; }
+
+/* Privacy pause: a sign above her, like a sticky note in a video call */
+.brb {
+  position: absolute;
+  left: 50%;
+  top: 9%;
+  transform: translateX(-50%) rotate(-3deg);
+  padding: .45em 1.1em;
+  border-radius: 999px;
+  background: #fff8e7;
+  color: #6b3b54;
+  font-weight: 800;
+  font-size: clamp(14px, 4.2vw, 20px);
+  box-shadow: 0 6px 18px rgba(80, 30, 60, .25);
+  border: 2px solid #ffb8cf;
+  pointer-events: none;
+  white-space: nowrap;
+}

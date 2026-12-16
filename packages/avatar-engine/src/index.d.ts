@@ -19,6 +19,8 @@ export interface AvatarEngineEvents {
   avatar?: (info: { name: string; perfectSync: boolean }) => void;
   /** The framing changed (also when 'auto' switches it). */
   scene?: (scene: Scene) => void;
+  /** Privacy pause started (true) or ended (false). 'hidden' means the tab or app was left. */
+  paused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
 }
 
 export interface AvatarEngineOptions {
@@ -55,6 +57,11 @@ export interface AvatarEngine {
   setZoom(zoom: number): void;
   /** A CSS colour, or null for the avatar's original colour. */
   setOutfit(part: 'top' | 'bottom', color: string | null): void;
+  /** Privacy pause: turns the camera off and shows her still with "Be right back". False if nothing was tracking. */
+  pause(): boolean;
+  /** Turns the camera back on after a pause. Never happens by itself. */
+  resume(): Promise<void>;
+  readonly paused: boolean;
   waveTest(): void;
   recenter(): void;
   dispose(): void;

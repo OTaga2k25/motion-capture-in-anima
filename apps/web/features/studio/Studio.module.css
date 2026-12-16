@@ -143,3 +143,11 @@
   font-size: 13px;
   opacity: .75;
 }
+
+/* Privacy pause button: easy to find, red-pink so it reads as "stop now" */
+.privacy {
+  background: #ffe1ea;
+  color: #a0244f;
+  border-color: #ff9ab8;
+  font-weight: 800;
+}

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createCapture } from './capture.js';
 import { createAutoFraming } from './framing.js';
 import { matchPhones, createPhoneHold, makePhoneMesh } from './phone.js';
+import { createPersonLock, keepOnly, faceSpot } from './privacy.js';
 import { createHeadFilter, faceInputRotation, localHead, neckRotation, poseHead } from './head.js';
 import { trackLeg, alignStance } from './legs.js';
 import { assignHands, handReference, poseArms, reconcilePalms, wristDirection } from './hands.js';
@@ -648,7 +649,7 @@ const makeTask = async (Cls, path, extra) => {
 async function ensureFullPose() {
   if (disposed || !poseL || poseFullL || poseFullLoading) return;
   poseFullLoading = true;
-  try { poseFullL = await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', { numPoses: 1 }); }
+  try { poseFullL = await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', { numPoses: 2 }); }
   catch (e) { /* the lite model keeps working */ }
   finally { poseFullLoading = false; }
 }
@@ -660,14 +661,14 @@ async function loadTrackers() {
   if (!mpFs) mpFs = await mpLib.FilesetResolver.forVisionTasks(MP + '/wasm');
   if (disposed) return;
   faceL ??= await makeTask(mpLib.FaceLandmarker, 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-    { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+    { numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
   // Optional trackers fail independently and are retried on the next start.
   if (disposed) return;
   poseL ??= await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-    { numPoses: 1 }).catch(() => null);
+    { numPoses: 2 }).catch(() => null);
   if (disposed) return;
   handL ??= await makeTask(mpLib.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-    { numHands: 2 }).catch(() => null);
+    { numHands: 4 }).catch(() => null);
 }
 
 // the face tracker wants an upright face: when you lie sideways in the picture, turn the picture first
@@ -781,7 +782,33 @@ function eyeClosure(f) {
   }
   return out;
 }
+// ---------- one-person lock ----------
+const person = createPersonLock();
+const aspectNow = () => (vid.videoWidth || 4) / (vid.videoHeight || 3);
+function lockFace(r) {
+  const faces = r?.faceLandmarks || [];
+  if (faces.length < 1) return r;
+  let i;
+  if (faceRot) {
+    // the face picture is turned (lying down): its points are not in camera space, so take the biggest face
+    const sizes = faces.map(f => faceSpot(f, 1)?.s || 0);
+    i = sizes.indexOf(Math.max(...sizes));
+  } else i = person.face(faces, aspectNow(), performance.now());
+  return i < 0 ? keepOnly(r, []) : keepOnly(r, [i]);
+}
+function lockPose(r) {
+  const poses = r?.landmarks || [];
+  if (poses.length < 1) return r;
+  const i = person.pose(poses, aspectNow(), performance.now());
+  return keepOnly(r, i < 0 ? [] : [i]);
+}
+function lockHands(r) {
+  const hs = r?.landmarks || [];
+  if (hs.length < 1) return r;
+  return keepOnly(r, person.hands(hs, aspectNow(), performance.now()));
+}
 function onFace(r) {
+  r = lockFace(r);
   const points = r.faceLandmarks?.[0];
   // Ignore a cropped or phantom head reconstructed above the picture.
   const inside = i => points[i]?.x >= 0 && points[i].x <= 1 && points[i].y >= 0 && points[i].y <= 1;
@@ -890,6 +917,7 @@ function onFace(r) {
 // pose landmark indexes for the user's own left and right side
 const U = { L: { sh: 11, el: 13, wr: 15, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, ix: 20, pk: 18 } };
 function onPose(r) {
+  r = lockPose(r);
   if (!r.worldLandmarks?.length) { pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   pose2D = N;
@@ -917,6 +945,7 @@ function onPose(r) {
 const BIDS = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28, ix: 20, pk: 18 } };
 const _bm2 = new THREE.Matrix4();
 function onPoseBody(r) {
+  r = lockPose(r);
   const now = performance.now();
   if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
@@ -1038,6 +1067,7 @@ function palmImg(lm) {
     s: Math.hypot((lm[9].x - lm[0].x) * a, lm[9].y - lm[0].y), t: performance.now() };
 }
 function onHands(r) {
+  r = lockHands(r);
   const now = performance.now(), vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
   const ref = handReference(pose2D, faceRef, vw, vh, now);
   const found = [];
@@ -1071,6 +1101,7 @@ function resetTracking() {
   trackingWarning = '';
   autoFraming.reset();
   phoneHold.reset();
+  person.reset();
   lastT = -1; n = 0; waveUntil = 0;
   filters.clear(); fullInverseRest = null;
   base = baseQ = poseBase = pose2D = null;
@@ -1096,6 +1127,7 @@ function resetTracking() {
 const capture = createCapture(vid, {
   reset: resetTracking,
   starting(kind) {
+    clearPause();
     on.starting?.(kind);
     say(kind === 'cam' ? 'Starting camera…' : 'Opening video…');
   },
@@ -1122,10 +1154,53 @@ const capture = createCapture(vid, {
   stopped(message) {
     loading('');
     on.tracking?.(null);
-    say(message);
+    if (!pausing) say(message);
   }
 });
-const { startCamera, useVideoFile, stopTracking } = capture;
+const { startCamera, useVideoFile } = capture;
+function stopTracking() { clearPause(); capture.stopTracking(); }
+
+// ---------- privacy pause ----------
+// Pausing turns the camera itself off (its light goes out). She sits still with a
+// "Be right back" sign. Resuming always needs a tap; it never happens by itself.
+let pausedFrom = null, pausing = false;
+function clearPause() {
+  if (!pausedFrom) return;
+  pausedFrom = null;
+  on.paused?.(false);
+}
+function pause(reason = 'button') {
+  if (pausedFrom || (mode !== 'cam' && mode !== 'video')) return false;
+  const from = mode;
+  if (from === 'cam') { pausing = true; capture.stopTracking(); pausing = false; }
+  else vid.pause();
+  pausedFrom = from;
+  mode = 'paused';
+  neutralFace();
+  for (const s of SIDES) { hands[s] = { t: 0, c: null }; limbs[s] = { t: 0 }; }
+  phoneHold.reset();
+  say(reason === 'hidden'
+    ? 'Camera paused because you left the app. Tap Resume camera when you are back.'
+    : 'Camera paused: your camera is off and others see "Be right back". Tap Resume camera to continue.');
+  on.paused?.(true, reason);
+  return true;
+}
+async function resume() {
+  if (!pausedFrom) return;
+  const from = pausedFrom;
+  if (from === 'cam') { await startCamera(); return; }   // starting() clears the pause
+  pausedFrom = null;
+  mode = 'video';
+  lastT = -1;
+  on.paused?.(false);
+  say('Tracking the person in your video.');
+  try { await vid.play(); } catch (e) { /* the next tap retries */ }
+}
+// leaving the tab or app pauses at once, so nothing is tracked while you are away
+const onHidden = () => { if (document.hidden) pause('hidden'); };
+const onPageHide = () => pause('hidden');
+document.addEventListener('visibilitychange', onHidden);
+window.addEventListener('pagehide', onPageHide);
 async function loadAvatarFile(file) {
   const url = URL.createObjectURL(file);
   try { await loadVRM(url, file.name); }
@@ -1168,6 +1243,7 @@ function loop() {
   fsc = clamp(rawDt * 60, 0.25, 15);
   if (vrm) {
     if (mode === 'demo') demo(t);
+    else if (mode === 'paused') { /* calm and still: no tracking at all */ }
     else {
       track();
       // Brief detection gaps are normal. Longer gaps should ease back to neutral.
@@ -1278,6 +1354,8 @@ function dispose() {
   stage.removeEventListener('dragover', onDragOver);
   stage.removeEventListener('drop', onDrop);
   capture.dispose();
+  document.removeEventListener('visibilitychange', onHidden);
+  window.removeEventListener('pagehide', onPageHide);
   vid.removeEventListener('resize', syncVideoSize);
   stage.style.removeProperty('--capture-aspect');
   if (vrm) { body.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); vrm = null; }
@@ -1306,13 +1384,18 @@ const api = {
   setOutfit,
   /** Show an anime phone in her hand when you hold a phone (default on). */
   setPhone: v => { opt.phone = !!v; if (opt.phone) ensureObj(); else phoneHold.reset(); },
-  get tracking() { return mode === 'demo' ? null : mode; }
+  /** Privacy pause: turns the camera off; others see her still with "Be right back". */
+  pause: () => pause('button'),
+  /** Turns the camera back on after a pause. */
+  resume,
+  get paused() { return !!pausedFrom; },
+  get tracking() { return mode === 'demo' || mode === 'paused' ? null : mode; }
 };
 if (opts.debug) {
   const _w = new THREE.Vector3(), _wq = new THREE.Quaternion();
   const W = n => { const b = rig[n]; if (!b) return null; b.getWorldPosition(_w); return _w.clone(); };
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
-  api.debug = { setMode: m => mode = m, mode: () => mode, ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
+  api.debug = { setMode: m => mode = m, mode: () => mode, person, pauseFor: r => pause(r), hidden: () => onHidden(), ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
     objects: res => onObjects(res), phone: s => ({ on: phoneHold.on(s), visible: phones[s].visible, pos: phones[s].visible ? phones[s].getWorldPosition(new THREE.Vector3()).toArray() : null, screen: new THREE.Vector3(0, 0, 1).applyQuaternion(phones[s].quaternion).toArray() }),
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,

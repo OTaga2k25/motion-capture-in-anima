@@ -8,12 +8,13 @@ interface CaptureControlsProps {
   ready: boolean;
   starting: TrackingSource;
   tracking: TrackingSource;
+  paused: boolean;
   showCamera: boolean;
   onTogglePreview: () => void;
 }
 
 export default function CaptureControls({
-  avatar, ready, starting, tracking, showCamera, onTogglePreview
+  avatar, ready, starting, tracking, paused, showCamera, onTogglePreview
 }: CaptureControlsProps) {
   const source = starting ?? tracking;
 
@@ -28,6 +29,11 @@ export default function CaptureControls({
 
   return (
     <div className={styles.bar} role="group" aria-label="Capture controls">
+      <button id="privacy" className={paused ? styles.primary : styles.privacy} disabled={!paused && (!tracking || !!starting)}
+        aria-pressed={paused} title="Turns your camera off at once. Shortcut: P"
+        onClick={() => paused ? void avatar.current?.resume() : avatar.current?.pause()}>
+        {paused ? 'Resume camera' : 'Pause camera'}
+      </button>
       <button id="cam" className={styles.primary} disabled={!ready}
         onClick={() => source === 'cam' ? avatar.current?.stopTracking() : avatar.current?.startCamera()}>
         {starting === 'cam' ? 'Cancel camera' : source === 'cam' ? 'Stop camera' : 'Start camera'}
