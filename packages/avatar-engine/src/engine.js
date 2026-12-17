@@ -42,12 +42,15 @@ let quietInstalled = false;
 function quietMediaPipeLogs() {
   if (quietInstalled || typeof console === 'undefined') return;
   quietInstalled = true;
-  const orig = console.error.bind(console);
-  console.error = (...args) => {
-    const first = typeof args[0] === 'string' ? args[0] : '';
-    if (/^(INFO:|[IW]\d{4} |Graph successfully started running|GL version:|OpenGL error checking)/.test(first)) return;
-    orig(...args);
-  };
+  // the notes come through console.error, console.warn and console.log
+  for (const level of ['error', 'warn', 'log']) {
+    const orig = console[level].bind(console);
+    console[level] = (...args) => {
+      const first = typeof args[0] === 'string' ? args[0] : '';
+      if (/^(INFO:|[IW]\d{4} |Graph successfully started running|GL version:|OpenGL error checking)/.test(first)) return;
+      orig(...args);
+    };
+  }
 }
 
 export function createAvatarEngine(opts) {
@@ -531,7 +534,11 @@ function drive(t) {
     const fallback = whole || (arm?.reliable && seenHand) ? arm : null;
     const target = arm?.joined ? arm : live && h.ox != null ? h : fallback;
     const nearFace = target?.ox != null && Math.hypot(target.ox, target.oy) < 1.5;
-    const usePalm = target?.ox != null && (!whole || waving || !armBody || nearFace || target.joined);
+    // A hand at the bottom of the picture, well below your face, is resting on the desk or
+    // laptop: the camera cannot see how high it is, so she keeps her arm down on the desk.
+    const imgY = target === h ? h.img?.y : target?.wrist?.y;
+    const atDesk = !whole && !waving && !target?.joined && target?.oy != null && target.oy < -1 && imgY > 0.8;
+    const usePalm = target?.ox != null && !atDesk && (!whole || waving || !armBody || nearFace || target.joined);
     rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (usePalm && !whole ? clamp((target.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (usePalm) {
       const near = clamp(1 - Math.hypot(target.ox, target.oy) / 1.6, 0, 1);
