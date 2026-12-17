@@ -537,19 +537,21 @@ function drive(t) {
     // A hand at the bottom of the picture, well below your face, is resting on the desk or
     // laptop: the camera cannot see how high it is, so she keeps her arm down on the desk.
     const imgY = target === h ? h.img?.y : target?.wrist?.y;
-    const atDesk = !whole && !waving && !target?.joined && target?.oy != null && target.oy < -1 && imgY > 0.8;
+    const atDesk = !whole && !waving && !target?.joined && target?.oy != null && target.oy < -1 && imgY > 0.9;
     const usePalm = target?.ox != null && !atDesk && (!whole || waving || !armBody || nearFace || target.joined);
     rot(s + 'Shoulder', 0, 0, (s === 'left' ? 1 : -1) * (usePalm && !whole ? clamp((target.oy + 0.6) * 0.12, 0, 0.2) : 0), 0.3);
     if (usePalm) {
       const near = clamp(1 - Math.hypot(target.ox, target.oy) / 1.6, 0, 1);
-      const oy = target.oy * (target.oy > 0 ? 1.35 : 0.75), ox = target.ox * (target.oy > 0 ? 1.15 : 1);
+      // measured: these put her palm where yours is next to your face in the camera picture
+      const oy = target.oy * (target.oy > 0 ? 1.06 : 0.9), ox = target.ox * (target.oy > 0 ? 1.15 : 1);
       const depth = 0.35 + 0.6 * near + clamp((target.sc - 0.9) * 0.8, 0, 0.6);
       _H.copy(_F).add(s2w({ x: ox * faceW, y: oy * faceW, z: faceW * depth }, _t1));
       const palmLen = rig[s + 'MiddleProximal'] ? rig[s + 'MiddleProximal'].position.length() * 0.75 : faceW * 0.4;
       const hd = s2w(target.dir).normalize(), pm = target.palm ? s2w(target.palm) : null;
       _H.addScaledVector(hd, -palmLen);
       if (!whole) {
-        const hw = Math.max(0, view.zoom * view.a / 2 - faceW * 0.5), hh = view.zoom / 2 - faceW * 0.6;
+        // keep the palm centre about a third of a face inside the screen edge, so the hand stays visible
+        const hw = Math.max(0, view.zoom * view.a / 2 - faceW * 0.3), hh = view.zoom / 2 - faceW * 0.6;
         _H.x = clamp(_H.x, -hw, hw); _H.y = Math.min(_H.y, view.y + hh);
       }
       pushOut(_H);
@@ -1466,6 +1468,16 @@ if (opts.debug) {
     pos: n => { const p = W(n); return p && p.toArray(); },
     headQ: () => { const c = new THREE.Quaternion(); (rig.upperChest || rig.chest).getWorldQuaternion(c); rig.head.getWorldQuaternion(_wq); return c.invert().multiply(_wq).toArray(); },
     screen: n => { const p = W(n); if (!p) return null; p.project(view.flat ? oc : pc); return [p.x, p.y]; },
+    // her face centre and palm centre on screen, in her face widths (for the hand accuracy tests)
+    handScreen: s => {
+      const cam = view.flat ? oc : pc, f = new THREE.Vector3(), r = new THREE.Vector3(), h = W(s + 'Hand'), m = W(s + 'MiddleProximal');
+      if (!h || !m) return null;
+      faceCenter(f); r.copy(f).addScaledVector(CR, faceW);
+      const F = f.clone().project(cam), Rr = r.project(cam), P = h.lerp(m, 0.6).project(cam);
+      const asp = (cv.clientWidth || 1) / (cv.clientHeight || 1), u = (Rr.x - F.x) * asp;
+      return [(P.x - F.x) * asp / u, (P.y - F.y) / u];
+    },
+    faceRefNow: () => faceRef, handState: s => ({ ox: hands[s].ox, oy: hands[s].oy, sc: hands[s].sc, t: performance.now() - hands[s].t }),
     insideChest: n => { const p = W(n); if (!p || !chestBox) return null; const B = chestBox, l = B.bone.worldToLocal(p.clone()), fz = l.z * flip;
       return l.x > B.x0 && l.x < B.x1 && l.y > B.y0 && l.y < B.y1 && fz < B.f && fz > -B.k; },
     facing: () => new THREE.Vector3(0, 0, 1).applyQuaternion(body.quaternion).z,
