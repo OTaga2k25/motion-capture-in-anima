@@ -512,7 +512,11 @@ function drive(t) {
     const armBody = whole && opt.body && lb.armVis && now - lb.t < 300;
     // Either tracker can lose a hand, particularly when the palms touch.
     // Keep using the other tracker for position even without finger details.
-    const fallback = whole || arm?.reliable ? arm : null;
+    // At the desk your hands are often below the picture, and the body tracker
+    // then guesses wrists that float up by the shoulders. Use it only to bridge
+    // a short gap in a hand the hand tracker really saw, never to raise an arm alone.
+    const seenHand = h.c && now - h.t < 700;
+    const fallback = whole || (arm?.reliable && seenHand) ? arm : null;
     const target = arm?.joined ? arm : live && h.ox != null ? h : fallback;
     const nearFace = target?.ox != null && Math.hypot(target.ox, target.oy) < 1.5;
     const usePalm = target?.ox != null && (!whole || waving || !armBody || nearFace || target.joined);
@@ -805,7 +809,10 @@ function lockPose(r) {
 function lockHands(r) {
   const hs = r?.landmarks || [];
   if (hs.length < 1) return r;
-  return keepOnly(r, person.hands(hs, aspectNow(), performance.now()));
+  // Drop weak detections first (often your face or a shadow read as a hand):
+  // otherwise the lock, which prefers hands near your face, would pick them over your real ones.
+  const good = hs.map((h, i) => i).filter(i => hs[i].length === 21 && (r.handedness?.[i]?.[0]?.score ?? 1) >= 0.5);
+  return keepOnly(r, person.hands(good.map(i => hs[i]), aspectNow(), performance.now()).map(k => good[k]));
 }
 function onFace(r) {
   r = lockFace(r);
