@@ -375,8 +375,20 @@ function reach(s, target, handDir, palm, k, elbowHint) {
   const sd = s === 'left' ? 1 : -1;
   _t1.set(0, 1, 0).applyQuaternion(body.quaternion);
   const hi = clamp(_t1.dot(_tS.subVectors(target, _S)) / (L1 * 0.8), 0, 1);
-  if (elbowHint) _pl.copy(_hint);
-  else _pl.set(sd * (0.5 + 0.7 * hi), -1 + 0.85 * hi, -0.3).applyQuaternion(body.quaternion);
+  // the natural elbow: out to the side and a little back, rising with the hand
+  _tS.set(sd * (0.5 + 0.7 * hi), -1 + 0.85 * hi, -0.3).applyQuaternion(body.quaternion);
+  _tS.addScaledVector(_st, -_tS.dot(_st)).normalize();
+  if (elbowHint) {
+    // Only the part of the tracked elbow direction that is sideways to the shoulder-hand line
+    // says where the elbow goes. With the hand raised beside the head and the elbow hanging
+    // down, almost nothing is left, and noise would swing the elbow across the chest:
+    // blend in the natural elbow as the tracked one gets weak.
+    _pl.copy(_hint).normalize();
+    const along = _pl.dot(_st);
+    _pl.addScaledVector(_st, -along);
+    // only a folded arm (elbow pointing away from the hand); a straight arm keeps its tracked bend
+    if (along < 0) _pl.addScaledVector(_tS, clamp((0.7 - _pl.length()) / 0.7, 0, 1) * 1.2);
+  } else _pl.copy(_tS);
   _pl.addScaledVector(_st, -_pl.dot(_st));
   if (_pl.lengthSq() < 1e-6) _pl.set(sd, -1, -0.3).applyQuaternion(body.quaternion).addScaledVector(_st, -_pl.dot(_st));
   _pl.normalize();
@@ -1436,7 +1448,7 @@ if (opts.debug) {
   const W = n => { const b = rig[n]; if (!b) return null; b.getWorldPosition(_w); return _w.clone(); };
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
   api.debug = { setMode: m => mode = m, mode: () => mode, person, pauseFor: r => pause(r), hidden: () => onHidden(), ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
-    pose: res => onPoseBody(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
+    pose: res => onPoseBody(res), deskPose: res => onPose(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
     objects: res => onObjects(res), phone: s => ({ on: phoneHold.on(s), visible: phones[s].visible, pos: phones[s].visible ? phones[s].getWorldPosition(new THREE.Vector3()).toArray() : null, screen: new THREE.Vector3(0, 0, 1).applyQuaternion(phones[s].quaternion).toArray() }),
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,
     setE: o => { for (const k in E) E[k] = 0; for (const [std, a] of arkit) if (std in o) E[a] = o[std]; for (const k in o) if (PRESETS.includes(k) && hasPreset.has(k)) E[k] = o[k]; },
