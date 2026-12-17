@@ -140,6 +140,8 @@ let chestBox = null;
 const SIDES = ['left', 'right'];
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 const SEG = f => f === 'Thumb' ? ['Metacarpal', 'Proximal', 'Distal'] : ['Proximal', 'Intermediate', 'Distal'];
+// finger bends while holding a phone: knuckles nearly straight along its back, then around its edge
+const GRIP = { Thumb: [0.35, 0.25, 0.15], Index: [0.15, 1.45, 0.75], Middle: [0.15, 1.5, 0.75], Ring: [0.18, 1.5, 0.75], Little: [0.2, 1.45, 0.7] };
 const ARKIT = 'browDownLeft browDownRight browInnerUp browOuterUpLeft browOuterUpRight cheekPuff cheekSquintLeft cheekSquintRight eyeBlinkLeft eyeBlinkRight eyeLookDownLeft eyeLookDownRight eyeLookInLeft eyeLookInRight eyeLookOutLeft eyeLookOutRight eyeLookUpLeft eyeLookUpRight eyeSquintLeft eyeSquintRight eyeWideLeft eyeWideRight jawForward jawLeft jawOpen jawRight mouthClose mouthDimpleLeft mouthDimpleRight mouthFrownLeft mouthFrownRight mouthFunnel mouthLeft mouthLowerDownLeft mouthLowerDownRight mouthPressLeft mouthPressRight mouthPucker mouthRight mouthRollLower mouthRollUpper mouthShrugLower mouthShrugUpper mouthSmileLeft mouthSmileRight mouthStretchLeft mouthStretchRight mouthUpperUpLeft mouthUpperUpRight noseSneerLeft noseSneerRight tongueOut'.split(' ');
 const PRESETS = ['blinkLeft', 'blinkRight', 'aa', 'ih', 'ou', 'ee', 'oh', 'happy', 'relaxed', 'surprised', 'angry', 'sad'];
 
@@ -570,8 +572,10 @@ function drive(t) {
       const R = whole ? REST_STAND[s] : REST_ARM[s], cv = v => whole ? l2w(v) : v, k = 0.1;
       aim(s + 'UpperArm', cv(R.up), k); aim(s + 'LowerArm', cv(R.low), k); aim(s + 'Hand', cv(R.hand), k);
     }
+    // holding the anime phone: a grip around its edge (the camera cannot see fingers behind a phone)
+    const gripping = opt.phone && mode !== 'demo' && phoneHold.on(s);
     FINGERS.forEach(f => SEG(f).forEach((g, i) => {
-      const c = arm?.joined ? 0.05 : live && h.c ? h.c[f][i] : (f === 'Thumb' ? 0.2 : 0.25 + i * 0.1);
+      const c = gripping ? GRIP[f][i] : arm?.joined ? 0.05 : live && h.c ? h.c[f][i] : (f === 'Thumb' ? 0.2 : 0.25 + i * 0.1);
       curl(s + f + g, clamp(c, 0, 1.7) * (f === 'Thumb' ? 0.6 : 1), live ? 0.45 : 0.08);
     }));
   });
@@ -1326,16 +1330,19 @@ function placePhones() {
     if (!show) continue;
     hd.getWorldPosition(_pc); mid.getWorldPosition(_pf); ix.getWorldPosition(_pa); lt.getWorldPosition(_pb);
     // along the fingers, across the palm, and out of the palm (where the screen faces)
+    const palmLen = _pf.distanceTo(_pc);
     const along = _pf.clone().sub(_pc).normalize();
     _px.copy(_pa).sub(_pb).normalize();
     _pn.crossVectors(_px, along).normalize();
     if (s === 'left') _pn.negate();
-    _px.crossVectors(along, _pn).normalize();
-    _pm.makeBasis(_px, along, _pn);
+    // a gripped phone lies across the palm: its long side runs from the index to the little
+    // finger, and the fingers wrap around its far edge
+    _px.crossVectors(along, _pn).normalize();          // across the palm
+    _pm.makeBasis(_t1.crossVectors(_px, _pn).normalize(), _px, _pn);
     ph.quaternion.setFromRotationMatrix(_pm);
-    // the phone lies on the palm, centred a little towards the fingers
-    const { D } = ph.userData.size;
-    ph.position.copy(_pc).lerp(_pf, 0.75).addScaledVector(_pn, D / 2 + 0.014);
+    const { W, D } = ph.userData.size;
+    // its near edge in the middle of the palm, its far edge under the curled fingers
+    ph.position.copy(_pc).addScaledVector(along, palmLen * 0.55 + W / 2).addScaledVector(_pn, D / 2 + 0.016);
   }
 }
 // ---------- automatic framing ----------
