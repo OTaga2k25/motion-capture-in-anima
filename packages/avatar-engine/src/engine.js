@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createCapture } from './capture.js';
 import { createAutoFraming } from './framing.js';
 import { matchPhones, createPhoneHold, makePhoneMesh } from './phone.js';
-import { createPersonLock, keepOnly, faceSpot } from './privacy.js';
+import { createPersonLock, keepOnly, faceSpot, handIsMine } from './privacy.js';
 import { createHeadFilter, faceInputRotation, localHead, neckRotation, poseHead } from './head.js';
 import { trackLeg, alignStance } from './legs.js';
 import { assignHands, handReference, poseArms, reconcilePalms, wristDirection } from './hands.js';
@@ -508,14 +508,14 @@ function drive(t) {
     const waving = mode === 'demo' && s === 'left' && now < waveUntil;
     const poseArm = joinedArms && now - joinedArms[s].t < 300 ? joinedArms[s] : arms[s];
     const arm = opt.body && poseArm && now - poseArm.t < 300 ? poseArm : null;
-    const live = waving || (opt.body && h.c && now - h.t < 210 && h.hits >= 2);
+    const live = waving || (opt.body && h.c && now - h.t < handFresh() && h.hits >= 2);
     const armBody = whole && opt.body && lb.armVis && now - lb.t < 300;
     // Either tracker can lose a hand, particularly when the palms touch.
     // Keep using the other tracker for position even without finger details.
     // At the desk your hands are often below the picture, and the body tracker
     // then guesses wrists that float up by the shoulders. Use it only to bridge
     // a short gap in a hand the hand tracker really saw, never to raise an arm alone.
-    const seenHand = h.c && now - h.t < 700;
+    const seenHand = h.c && now - h.t < Math.max(700, handFresh() * 2);
     const fallback = whole || (arm?.reliable && seenHand) ? arm : null;
     const target = arm?.joined ? arm : live && h.ox != null ? h : fallback;
     const nearFace = target?.ox != null && Math.hypot(target.ox, target.oy) < 1.5;
@@ -653,7 +653,7 @@ const makeTask = async (Cls, path, extra) => {
 async function ensureFullPose() {
   if (disposed || !poseL || poseFullL || poseFullLoading) return;
   poseFullLoading = true;
-  try { poseFullL = await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', { numPoses: 2 }); }
+  try { poseFullL = await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task', { numPoses: 1 }); }
   catch (e) { /* the lite model keeps working */ }
   finally { poseFullLoading = false; }
 }
@@ -665,14 +665,14 @@ async function loadTrackers() {
   if (!mpFs) mpFs = await mpLib.FilesetResolver.forVisionTasks(MP + '/wasm');
   if (disposed) return;
   faceL ??= await makeTask(mpLib.FaceLandmarker, 'face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-    { numFaces: 2, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+    { numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
   // Optional trackers fail independently and are retried on the next start.
   if (disposed) return;
   poseL ??= await makeTask(mpLib.PoseLandmarker, 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-    { numPoses: 2 }).catch(() => null);
+    { numPoses: 1 }).catch(() => null);
   if (disposed) return;
   handL ??= await makeTask(mpLib.HandLandmarker, 'hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-    { numHands: 4 }).catch(() => null);
+    { numHands: 2 }).catch(() => null);
 }
 
 // the face tracker wants an upright face: when you lie sideways in the picture, turn the picture first
@@ -737,7 +737,8 @@ function track() {
     say('Tracking stopped. Restart to reload the tracker. ' + (error?.message || error));
     return;
   }
-  if (opt.phone && objL && ts - objLastT > 330) {
+  const handInView = SIDES.some(s => hands[s].c && ts - hands[s].t < 1000);
+  if (opt.phone && objL && handInView && ts - objLastT > 500) {
     objLastT = ts;
     try { onObjects(objL.detectForVideo(vid, ts)); } catch (e) { /* skip */ }
   }
@@ -800,10 +801,12 @@ function lockFace(r) {
   } else i = person.face(faces, aspectNow(), performance.now());
   return i < 0 ? keepOnly(r, []) : keepOnly(r, [i]);
 }
+let myBody = null;   // the locked person's latest body points, for checking whose hands are whose
 function lockPose(r) {
   const poses = r?.landmarks || [];
   if (poses.length < 1) return r;
   const i = person.pose(poses, aspectNow(), performance.now());
+  if (i >= 0) myBody = { p: poses[i], t: performance.now() };
   return keepOnly(r, i < 0 ? [] : [i]);
 }
 function lockHands(r) {
@@ -811,8 +814,15 @@ function lockHands(r) {
   if (hs.length < 1) return r;
   // Drop weak detections first (often your face or a shadow read as a hand):
   // otherwise the lock, which prefers hands near your face, would pick them over your real ones.
-  const good = hs.map((h, i) => i).filter(i => hs[i].length === 21 && (r.handedness?.[i]?.[0]?.score ?? 1) >= 0.5);
-  return keepOnly(r, person.hands(good.map(i => hs[i]), aspectNow(), performance.now()).map(k => good[k]));
+  let good = hs.map((h, i) => i).filter(i => hs[i].length === 21 && (r.handedness?.[i]?.[0]?.score ?? 1) >= 0.5);
+  // With your body in view, each hand must belong to one of your arms: near that arm's wrist
+  // when the body tracker sees it, otherwise within reach of that arm's shoulder.
+  // A classmate's raised hand at the edge of the picture fails both.
+  const a = aspectNow(), now = performance.now();
+  if (myBody && now - myBody.t < 1000) {
+    good = good.filter(i => handIsMine(hs[i][0], myBody.p, a, now - myBody.t, person.locked?.s ?? 0));
+  }
+  return keepOnly(r, person.hands(good.map(i => hs[i]), a, now).map(k => good[k]));
 }
 function onFace(r) {
   r = lockFace(r);
@@ -1073,8 +1083,13 @@ function palmImg(lm) {
   return { x: (lm[0].x + lm[5].x + lm[9].x + lm[17].x) / 4 * a, y: (lm[0].y + lm[5].y + lm[9].y + lm[17].y) / 4,
     s: Math.hypot((lm[9].x - lm[0].x) * a, lm[9].y - lm[0].y), t: performance.now() };
 }
+// How often the hand tracker really runs on this computer. A busy laptop may manage only
+// 4-6 times a second; a fixed 0.2 s window then never sees a hand as fresh and the arms stay down.
+let handGap = 60, handLastT = 0;
+const handFresh = () => Math.min(600, Math.max(210, handGap * 2.6));
 function onHands(r) {
   r = lockHands(r);
+  { const t0 = performance.now(); if (handLastT && t0 - handLastT < 1500) handGap += (t0 - handLastT - handGap) * 0.2; handLastT = t0; }
   const now = performance.now(), vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
   const ref = handReference(pose2D, faceRef, vw, vh, now);
   const found = [];
@@ -1088,7 +1103,7 @@ function onHands(r) {
   for (const side of SIDES) {
     if (!assigned[side]) continue;
     const { lm, w } = assigned[side];
-    const prev = hands[side], cont = prev.c && now - prev.t < 250;
+    const prev = hands[side], cont = prev.c && now - prev.t < handFresh() + 40;
     const img = palmImg(lm);
     const hand = hands[side] = {
       ...handPose(lm, w, side), t: now, hits: cont ? prev.hits + 1 : 1, img, wrist: lm[0]
@@ -1109,6 +1124,7 @@ function resetTracking() {
   autoFraming.reset();
   phoneHold.reset();
   person.reset();
+  myBody = null;
   lastT = -1; n = 0; waveUntil = 0;
   filters.clear(); fullInverseRest = null;
   base = baseQ = poseBase = pose2D = null;

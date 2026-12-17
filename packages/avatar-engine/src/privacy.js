@@ -84,13 +84,35 @@ export function createPersonLock({ holdMs = 3000 } = {}) {
     /** Indexes of up to two hands that belong to the locked person (wrists within arm's reach). */
     hands(hands, aspect, now) {
       const near = hands.map((h, i) => ({ i, d: fresh(now) ? dist({ x: h[0].x * aspect, y: h[0].y }, lock) / lock.s : 0 }))
-        .filter(h => h.d <= 7.5)
+        .filter(h => h.d <= 6)
         .sort((a, b) => a.d - b.d);
       return near.slice(0, 2).map(h => h.i).sort((a, b) => a - b);
     },
     get locked() { return fresh(performance.now()) ? { ...lock } : null; },
     reset() { lock = null; others = []; }
   };
+}
+
+/**
+ * Whether a detected hand (its wrist point) can belong to this body.
+ * @param wrist  the hand's wrist, picture units
+ * @param body   the person's body points (MediaPipe pose: 11/12 shoulders, 15/16 wrists)
+ * @param ageMs  how old the body points are (the body tracker runs less often than the hand tracker)
+ * @param faceSize  the person's face size in picture heights, as a floor for turned shoulders
+ */
+export function handIsMine(wrist, body, aspect, ageMs = 0, faceSize = 0) {
+  const d = (p, q) => Math.hypot((p.x - q.x) * aspect, p.y - q.y);
+  const L = body[11], R = body[12];
+  if (!L || !R || Math.min(L.visibility ?? 1, R.visibility ?? 1) < 0.5) return true;
+  const sw = Math.max(d(L, R), faceSize * 1.6);   // floor for turned shoulders
+  if (!(sw > 0.02)) return true;
+  // the body points trail a fast-moving hand a little
+  const tol = sw * (0.7 + Math.min(1, ageMs / 1000) * 2.5);
+  return [[11, 15], [12, 16]].some(([sh, wr]) => {
+    const w = body[wr];
+    if (w && (w.visibility ?? 1) > 0.6 && w.y < 1 && w.y > 0) return d(wrist, w) <= tol;
+    return d(wrist, body[sh]) <= sw * 1.75;   // an arm is about 1.6 shoulder widths long
+  });
 }
 
 /** A MediaPipe result with only the chosen people's entries in its lists. */

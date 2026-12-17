@@ -104,3 +104,14 @@ test('keepOnly keeps the chosen entries in every per-person list', () => {
   assert.deepEqual(keepOnly(r, [0, 2]), { landmarks: ['a', 'c'], worldLandmarks: ['A', 'C'], handedness: [1, 3], timestamp: 5 });
   assert.deepEqual(keepOnly(r, []).landmarks, []);
 });
+
+import { handIsMine } from '../src/privacy.js';
+// you, sitting in the middle: shoulders at x 0.35/0.6, y 0.85; right wrist raised (screen right), left wrist out of view
+const me = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.2 }));
+me[11] = { x: 0.6, y: 0.85, visibility: 0.9 }; me[12] = { x: 0.35, y: 0.85, visibility: 0.9 };
+me[15] = { x: 0.68, y: 0.3, visibility: 0.9 }; me[16] = { x: 0.3, y: 1.15, visibility: 0.1 };
+
+test('your raised hand is yours', () => assert.equal(handIsMine({ x: 0.69, y: 0.32 }, me, A), true));
+test("a classmate's raised hand at the edge of the picture is not yours", () => assert.equal(handIsMine({ x: 0.97, y: 0.4 }, me, A), false));
+test('your other hand coming up from below is yours', () => assert.equal(handIsMine({ x: 0.28, y: 0.7 }, me, A), true));
+test('a fast-moving hand is still yours while the body points catch up', () => assert.equal(handIsMine({ x: 0.75, y: 0.45 }, me, A, 300), true));
