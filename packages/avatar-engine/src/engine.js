@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createCapture } from './capture.js';
 import { createAutoFraming } from './framing.js';
 import { matchPhones, createPhoneHold, makePhoneMesh } from './phone.js';
-import { createPersonLock, keepOnly, faceSpot, handIsMine } from './privacy.js';
+import { createPersonLock, keepOnly, faceSpot, handIsMine, handSizeOk } from './privacy.js';
 import { createHeadFilter, faceInputRotation, localHead, neckRotation, poseHead } from './head.js';
 import { trackLeg, alignStance } from './legs.js';
 import { assignHands, handReference, poseArms, reconcilePalms, wristDirection } from './hands.js';
@@ -838,6 +838,9 @@ function lockHands(r) {
   // when the body tracker sees it, otherwise within reach of that arm's shoulder.
   // A classmate's raised hand at the edge of the picture fails both.
   const a = aspectNow(), now = performance.now();
+  // someone behind you: their hands look far too small next to your face
+  const me = person.locked;
+  if (me) good = good.filter(i => handSizeOk(hs[i], a, me.s));
   if (myBody && now - myBody.t < 1000) {
     good = good.filter(i => handIsMine(hs[i][0], myBody.p, a, now - myBody.t, person.locked?.s ?? 0));
   }

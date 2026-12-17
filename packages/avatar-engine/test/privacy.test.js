@@ -68,7 +68,8 @@ test('a duplicate detection on top of you is not treated as another person', () 
 test('alone and tracked without a gap, a big jump (lying down, standing up close) is still you', () => {
   const L = createPersonLock();
   L.face([face(0.5, 0.4, 0.15)], A, 0);
-  assert.equal(L.face([face(0.15, 0.75, 0.3)], A, 33), 0);
+  // a fast move across the picture in one step (the size stays about the same)
+  assert.equal(L.face([face(0.15, 0.75, 0.17)], A, 33), 0);
 });
 
 test('lying on your side (shoulders overlap in the picture): your body is still tracked', () => {
@@ -78,6 +79,19 @@ test('lying on your side (shoulders overlap in the picture): your body is still 
   lying[11] = { x: 0.5, y: 0.7, visibility: 0.9 }; lying[12] = { x: 0.5, y: 0.7, visibility: 0.9 };
   lying[23] = { x: 0.2, y: 0.72, visibility: 0.9 }; lying[24] = { x: 0.2, y: 0.72, visibility: 0.9 };
   assert.equal(L.pose([lying], A, 33), 0);
+});
+
+test('the face tracker suddenly returns a much smaller face behind you: ignored', () => {
+  const L = createPersonLock();
+  for (let t = 0; t < 300; t += 33) L.face([face(0.5, 0.45, 0.16)], A, t);
+  assert.equal(L.face([face(0.72, 0.2, 0.07)], A, 330), -1);
+  assert.equal(L.face([face(0.51, 0.45, 0.16)], A, 363), 0, 'you again');
+});
+
+test('leaning in gradually (your face grows) is still you', () => {
+  const L = createPersonLock();
+  let s = 0.16;
+  for (let t = 0; t < 2000; t += 33) { s *= 1.01; assert.equal(L.face([face(0.5, 0.45, s)], A, t), 0); }
 });
 
 test('after 3 s without you, the next person can be tracked', () => {
@@ -115,3 +129,18 @@ test('your raised hand is yours', () => assert.equal(handIsMine({ x: 0.69, y: 0.
 test("a classmate's raised hand at the edge of the picture is not yours", () => assert.equal(handIsMine({ x: 0.97, y: 0.4 }, me, A), false));
 test('your other hand coming up from below is yours', () => assert.equal(handIsMine({ x: 0.28, y: 0.7 }, me, A), true));
 test('a fast-moving hand is still yours while the body points catch up', () => assert.equal(handIsMine({ x: 0.75, y: 0.45 }, me, A, 300), true));
+
+import { handSizeOk } from '../src/privacy.js';
+// a hand: wrist at (x, y), palm `size` picture heights long, fingers up
+function palm(x, y, size) {
+  const h = Array.from({ length: 21 }, () => ({ x, y }));
+  h[0] = { x, y }; h[9] = { x, y: y - size }; h[5] = { x: x - size * 0.3 / A, y: y - size * 0.95 }; h[17] = { x: x + size * 0.3 / A, y: y - size * 0.85 };
+  return h;
+}
+test('your own hand next to your face is the right size', () => assert.equal(handSizeOk(palm(0.3, 0.4, 0.13), A, 0.16), true));
+test("hands of someone standing behind you are far too small", () => assert.equal(handSizeOk(palm(0.5, 0.15, 0.055), A, 0.16), false));
+test('your hand held out towards the camera (bigger) is fine', () => assert.equal(handSizeOk(palm(0.4, 0.5, 0.3), A, 0.16), true));
+test('your hand turned sideways still counts by its largest span', () => {
+  const h = palm(0.3, 0.4, 0.13); h[9] = { x: 0.3, y: 0.39 };   // pointing at the camera: wrist-to-knuckle looks short
+  assert.equal(handSizeOk(h, A, 0.16), true);
+});

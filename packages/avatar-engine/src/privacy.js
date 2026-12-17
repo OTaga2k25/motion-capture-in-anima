@@ -54,7 +54,7 @@ export function createPersonLock({ holdMs = 3000 } = {}) {
     return [...seen, ...kept].slice(0, 6);
   }
   // the candidate nearest the locked person, if close enough; with no lock, the biggest (nearest the camera)
-  function choose(spots, now, reach) {
+  function choose(spots, now, reach, checkSize = false) {
     let best = -1, bestD = Infinity;
     spots.forEach((sp, i) => {
       if (!sp) return;
@@ -70,7 +70,11 @@ export function createPersonLock({ holdMs = 3000 } = {}) {
       // one person, tracked without a gap (under 1 s; slow phones see the body only a few times a second): still you, even if the tracked point jumped
       // (lying down, turning, standing up close to the camera)
       const unbroken = now - lock.t < 1000 && spots.filter(Boolean).length === 1;
-      if ((bestD > reach && !unbroken) || nearOther < bestD) { others = remember(spots, -1, now, live); return -1; }
+      // a face suddenly much smaller or bigger than yours is someone nearer or further away
+      // (a person behind you); your own face changes size only gradually
+      const ratio = spots[best].s / lock.s;
+      const sizeJump = checkSize && now - lock.t < 1000 && (ratio < 0.6 || ratio > 1.7);
+      if ((bestD > reach && !unbroken) || nearOther < bestD || sizeJump) { others = remember(spots, -1, now, live); return -1; }
     }
     keep(spots[best], now);
     others = remember(spots, best, now, others.filter(o => now - o.t < holdMs));
@@ -78,7 +82,7 @@ export function createPersonLock({ holdMs = 3000 } = {}) {
   }
   return {
     /** Index of the locked person's face, or -1. */
-    face: (faces, aspect, now) => choose(faces.map(f => faceSpot(f, aspect)), now, 2.5),
+    face: (faces, aspect, now) => choose(faces.map(f => faceSpot(f, aspect)), now, 2.5, true),
     /** Index of the locked person's body, or -1. */
     pose: (poses, aspect, now) => choose(poses.map(p => poseSpot(p, aspect)), now, 3),
     /** Indexes of up to two hands that belong to the locked person (wrists within arm's reach). */
@@ -113,6 +117,21 @@ export function handIsMine(wrist, body, aspect, ageMs = 0, faceSize = 0) {
     if (w && (w.visibility ?? 1) > 0.6 && w.y < 1 && w.y > 0) return d(wrist, w) <= tol;
     return d(wrist, body[sh]) <= sw * 1.75;   // an arm is about 1.6 shoulder widths long
   });
+}
+
+/**
+ * Whether a hand is about the right size to be yours. Someone standing behind you is further
+ * from the camera, so their hands look much smaller next to your face. Your own palm is
+ * roughly 0.7-0.9 of your face width, and more when held towards the camera.
+ * The largest palm span is used, so a hand turned sideways is not mistaken for a small one.
+ * @param hand  21 hand points (picture units)
+ * @param faceSize  your face width in picture heights
+ */
+export function handSizeOk(hand, aspect, faceSize) {
+  if (!(faceSize > 0) || !hand || hand.length < 21) return true;
+  const d = (a, b) => Math.hypot((hand[a].x - hand[b].x) * aspect, hand[a].y - hand[b].y);
+  const span = Math.max(d(0, 9), d(0, 5), d(0, 17), d(5, 17) * 1.3);
+  return span / faceSize >= 0.45;
 }
 
 /** A MediaPipe result with only the chosen people's entries in its lists. */
