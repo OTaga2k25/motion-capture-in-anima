@@ -1,21 +1,131 @@
-// The illustrated rooms (pink, blue) and the desk drawn in front of the avatar, as SVG markup.
+// The illustrated rooms and the desk drawn in front of the avatar, as SVG markup (our own art).
+// Girl: a Japanese pink room (shoji screen, round sakura window, lanterns, falling petals).
+// Boy: a sporty smoky room (dark walls, drifting smoke, spotlights, hoop, punching bag, weights).
 // Both pictures use viewBox 0 0 400 500 with preserveAspectRatio xMidYMid slice, so they line up.
 
-const books = [[290,'#f48fb0',30],[300,'#fff',34],[310,'#c9a4e8',28],[320,'#ffd36e',32],[330,'#e46a8e',36],[341,'#a9d4f0',30]]
-  .map(([x,c,h]) => `<rect x="${x}" y="${160-h}" width="9" height="${h}" rx="1.5" fill="${c}" stroke="#0001"/>`).join('');
-let lights = '';
-for (let i = 0; i < 14; i++) { const x = 10 + i * 29, y = 46 + Math.sin(i * 1.3) * 7 + 6; lights += `<circle cx="${x}" cy="${y}" r="9" fill="url(#glow)" class="tw" style="animation-delay:${(i % 5) * .4}s"/><circle cx="${x}" cy="${y}" r="2.6" fill="#fff8d0"/>`; }
-let vines = '';
-for (let i = 0; i < 22; i++) { const x = i * 19, y = 30 + Math.sin(i) * 12, r = i * 47 % 360; vines += `<ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="${i % 2 ? '#86b062' : '#a5c97c'}" transform="rotate(${r} ${x} ${y})"/>`; if (i % 4 == 1) vines += `<path d="M${x} ${y}q4 30-4 ${50 + i % 3 * 20}" stroke="#7aa35b" stroke-width="2" fill="none"/><ellipse cx="${x - 3}" cy="${y + 40 + i % 3 * 20}" rx="6" ry="3" fill="#a5c97c"/>`; }
-const vase = [[-8,-40,'#ff8fb3'],[6,-44,'#fff'],[0,-54,'#ffc1d4'],[12,-34,'#ff8fb3'],[-12,-30,'#ffc1d4']]
-  .map(([x,y,c]) => `<path d="M0-26L${x} ${y}" stroke="#7aa35b" stroke-width="2"/><circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#ec8aaa"/>`).join('');
-let plant = '<path d="M340 208q-6 30 4 70M352 208q4 40-6 90" stroke="#4b8f4a" stroke-width="2" fill="none"/>';
-for (let i = 0; i < 9; i++) { const x = 340 + (i % 2 ? -4 : 8) + (i > 4 ? 6 : 0), y = 222 + i * 9; plant += `<ellipse cx="${x}" cy="${y}" rx="8" ry="4" fill="#5fb85a" transform="rotate(${i % 2 ? 40 : -30} ${x} ${y})"/>`; }
-const fill = (svg) => svg
-  .replace('<g id="booksG"></g>', `<g>${books}</g>`)
-  .replace('<g id="lights"></g>', `<g>${lights}</g>`)
-  .replace('<g id="vines"></g>', `<g>${vines}</g>`)
-  .replace('<g id="vase"></g>', `<g>${vase}</g>`)
-  .replace('<g id="plant"></g>', `<g>${plant}</g>`);
-export const ROOMS_SVG = fill("<defs>\n  <linearGradient id=\"wg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffdbe6\"/><stop offset=\"1\" stop-color=\"#f4a9c0\"/></linearGradient>\n  <linearGradient id=\"wb\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#3d74e0\"/><stop offset=\"1\" stop-color=\"#16327c\"/></linearGradient>\n  <radialGradient id=\"irisG\" cx=\".5\" cy=\".35\" r=\".7\"><stop offset=\"0\" stop-color=\"#e8a06a\"/><stop offset=\".6\" stop-color=\"#8a4325\"/><stop offset=\"1\" stop-color=\"#3e1a10\"/></radialGradient>\n  <radialGradient id=\"irisB\" cx=\".5\" cy=\".35\" r=\".7\"><stop offset=\"0\" stop-color=\"#8fd0ff\"/><stop offset=\".6\" stop-color=\"#2a5bc9\"/><stop offset=\"1\" stop-color=\"#0d1d55\"/></radialGradient>\n  <radialGradient id=\"glow\"><stop offset=\"0\" stop-color=\"#fff6c8\" stop-opacity=\".9\"/><stop offset=\"1\" stop-color=\"#fff6c8\" stop-opacity=\"0\"/></radialGradient>\n  <radialGradient id=\"glowB\"><stop offset=\"0\" stop-color=\"#7fe8ff\" stop-opacity=\".9\"/><stop offset=\"1\" stop-color=\"#7fe8ff\" stop-opacity=\"0\"/></radialGradient>\n  <pattern id=\"fl\" width=\"26\" height=\"26\" patternUnits=\"userSpaceOnUse\"><rect width=\"26\" height=\"26\" fill=\"#f7bfd0\"/><g fill=\"#fff\" opacity=\".75\"><circle cx=\"6\" cy=\"4\" r=\"2.4\"/><circle cx=\"9\" cy=\"7\" r=\"2.4\"/><circle cx=\"3\" cy=\"7\" r=\"2.4\"/><circle cx=\"6\" cy=\"10\" r=\"2.4\"/></g><circle cx=\"6\" cy=\"7\" r=\"1.6\" fill=\"#f07a9e\"/><g fill=\"#fff\" opacity=\".6\"><circle cx=\"19\" cy=\"17\" r=\"2\"/><circle cx=\"22\" cy=\"20\" r=\"2\"/><circle cx=\"16\" cy=\"20\" r=\"2\"/><circle cx=\"19\" cy=\"23\" r=\"2\"/></g></pattern>\n  <clipPath id=\"cE\"><ellipse rx=\"19\" ry=\"23\"/></clipPath>\n</defs>\n<!-- pink room -->\n<g class=\"girl\">\n  <rect width=\"400\" height=\"500\" fill=\"url(#wg)\"/>\n  <g><rect x=\"20\" y=\"112\" width=\"72\" height=\"88\" rx=\"4\" fill=\"#fff\" stroke=\"#eaa0b8\" stroke-width=\"4\"/>\n    <g transform=\"translate(56 156)\"><circle r=\"9\" cy=\"-10\" fill=\"#f9a8c2\"/><circle r=\"9\" cx=\"10\" fill=\"#f9a8c2\"/><circle r=\"9\" cx=\"-10\" fill=\"#f9a8c2\"/><circle r=\"9\" cy=\"10\" fill=\"#f9a8c2\"/><circle r=\"6\" fill=\"#ffd36e\"/><path d=\"M0 18v18\" stroke=\"#7aa35b\" stroke-width=\"3\"/></g>\n    <rect x=\"28\" y=\"218\" width=\"56\" height=\"56\" rx=\"4\" fill=\"#fff\" stroke=\"#eaa0b8\" stroke-width=\"4\"/>\n    <g transform=\"translate(56 246)\" fill=\"#f48fb0\"><circle r=\"6\" cy=\"-7\"/><circle r=\"6\" cx=\"7\"/><circle r=\"6\" cx=\"-7\"/><circle r=\"6\" cy=\"7\"/><circle r=\"4\" fill=\"#fff3b0\"/></g>\n  </g>\n  <rect x=\"282\" y=\"160\" width=\"118\" height=\"9\" rx=\"2\" fill=\"#fff\"/>\n  <g id=\"booksG\"></g>\n  <g transform=\"translate(372 160)\"><path d=\"M-10 0h20l-3 -16h-14z\" fill=\"#f3d6c4\"/><circle cy=\"-24\" r=\"7\" fill=\"#ff8fb3\"/><circle cx=\"-8\" cy=\"-20\" r=\"5\" fill=\"#ffc1d4\"/><circle cx=\"8\" cy=\"-20\" r=\"5\" fill=\"#ffc1d4\"/></g>\n  <path d=\"M-5 44Q50 76 100 50T200 50T300 50T405 42\" fill=\"none\" stroke=\"#6f8a52\" stroke-width=\"2\"/>\n  <g id=\"vines\"></g>\n  <g id=\"lights\"></g>\n</g>\n\n<!-- blue room -->\n<g class=\"boy\">\n  <rect width=\"400\" height=\"500\" fill=\"url(#wb)\"/>\n  <rect y=\"0\" width=\"400\" height=\"6\" fill=\"#7fe8ff\" opacity=\".8\"/><rect y=\"0\" width=\"400\" height=\"26\" fill=\"url(#glowB)\" opacity=\".25\"/>\n  <g transform=\"translate(18 56)\"><rect width=\"84\" height=\"104\" rx=\"3\" fill=\"#0f2560\" stroke=\"#e8f0ff\" stroke-width=\"4\"/>\n    <circle cx=\"42\" cy=\"64\" r=\"18\" fill=\"#ff8a2b\"/><path d=\"M24 64h36M42 46v36M29 51q13 13 0 26M55 51q-13 13 0 26\" stroke=\"#7a3300\" stroke-width=\"2\" fill=\"none\"/>\n    <path d=\"M22 22h40M28 22l6 16h16l6-16\" stroke=\"#e8f0ff\" stroke-width=\"3\" fill=\"none\"/></g>\n  <g transform=\"translate(24 186)\"><rect width=\"74\" height=\"96\" rx=\"3\" fill=\"#0f2560\" stroke=\"#e8f0ff\" stroke-width=\"4\"/>\n    <path d=\"M18 20l8-6h22l8 6v58h-38z\" fill=\"#e8f0ff\"/><path d=\"M28 14q9 10 18 0\" fill=\"none\" stroke=\"#2a5bc9\" stroke-width=\"3\"/>\n    <text x=\"37\" y=\"62\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"800\" fill=\"#2a5bc9\" font-family=\"M PLUS Rounded 1c,sans-serif\">14</text></g>\n  <g transform=\"translate(302 52)\"><rect width=\"82\" height=\"88\" rx=\"3\" fill=\"#0f2560\" stroke=\"#e8f0ff\" stroke-width=\"4\"/>\n    <path d=\"M22 54v-10a19 19 0 0 1 38 0v10\" fill=\"none\" stroke=\"#e8f0ff\" stroke-width=\"5\"/><rect x=\"16\" y=\"50\" width=\"12\" height=\"20\" rx=\"5\" fill=\"#e8f0ff\"/><rect x=\"54\" y=\"50\" width=\"12\" height=\"20\" rx=\"5\" fill=\"#e8f0ff\"/></g>\n  <rect x=\"290\" y=\"208\" width=\"110\" height=\"9\" rx=\"2\" fill=\"#d9c4a8\"/>\n  <rect x=\"290\" y=\"214\" width=\"110\" height=\"10\" fill=\"url(#glowB)\" opacity=\".6\"/>\n  <g transform=\"translate(318 186)\"><circle r=\"21\" fill=\"#ff8a2b\"/><path d=\"M-21 0h42M0-21v42M-14-15q12 15 0 30M14-15q-12 15 0 30\" stroke=\"#7a3300\" stroke-width=\"2\" fill=\"none\"/></g>\n  <g transform=\"translate(366 208)\"><path d=\"M-14-40h28q0 22-14 26q-14-4-14-26z\" fill=\"#ffcc3d\"/><path d=\"M-4-14h8v8h-8zM-10-6h20v6h-20z\" fill=\"#e0a412\"/></g>\n  <g id=\"plant\"></g>\n</g>");
-export const DESK_SVG = fill("<!-- desk -->\n<g class=\"girl\"><rect x=\"-5\" y=\"380\" width=\"410\" height=\"16\" rx=\"3\" fill=\"#f3e3d6\"/><rect y=\"396\" width=\"400\" height=\"104\" fill=\"#e7c9b8\"/></g>\n<g class=\"boy\"><rect x=\"-5\" y=\"380\" width=\"410\" height=\"16\" rx=\"3\" fill=\"#d8bf9e\"/><rect y=\"396\" width=\"400\" height=\"104\" fill=\"#1b2d63\"/><rect y=\"396\" width=\"400\" height=\"5\" fill=\"#7fe8ff\" opacity=\".7\"/></g>\n<g id=\"lap\">\n  <path d=\"M150 384L156 322H244L250 384Z\" class=\"girl\" fill=\"#dcdfe6\" stroke=\"#b8bcc6\" stroke-width=\"2\"/>\n  <path d=\"M150 384L156 322H244L250 384Z\" class=\"boy\" fill=\"#1a2550\" stroke=\"#0c1433\" stroke-width=\"2\"/>\n  <g class=\"girl\" transform=\"translate(200 352)\" fill=\"#ffb3cc\"><path id=\"lg1\" d=\"M0 4C-6-6-16 0-8 8L0 14L8 8C16 0 6-6 0 4Z\"/></g>\n  <path class=\"boy\" id=\"lg2\" d=\"M186 344L200 362L214 344L200 352Z\" fill=\"#7fe8ff\"/>\n</g>\n<g class=\"girl\">\n  <g transform=\"translate(320 380)\"><ellipse rx=\"16\" ry=\"4\" fill=\"#fff\"/><path d=\"M0 0L-14-70L8-96\" stroke=\"#fff\" stroke-width=\"4\" fill=\"none\"/><path d=\"M-4-104L26-96L18-74Z\" fill=\"#fff\"/><circle cx=\"18\" cy=\"-80\" r=\"36\" fill=\"url(#glow)\" class=\"tw\"/></g>\n  <g transform=\"translate(356 380)\"><path d=\"M-10 0h20l4-28q-14-6-28 0z\" fill=\"#ffffffcc\" stroke=\"#f0c3d2\"/><g id=\"vase\"></g></g>\n  <g transform=\"translate(276 380)\"><rect x=\"-11\" y=\"-22\" width=\"22\" height=\"22\" rx=\"4\" fill=\"#fff\"/><path d=\"M11-16q8 0 8 6t-8 6\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/><circle cy=\"-11\" r=\"5\" fill=\"#f9a8c2\"/></g>\n  <g transform=\"translate(96 380)\"><rect x=\"-10\" y=\"-24\" width=\"20\" height=\"24\" rx=\"3\" fill=\"#ffc6d8\"/><path d=\"M-5-24l-3-14M0-24v-18M5-24l4-14\" stroke=\"#7a5a6a\" stroke-width=\"2.5\"/></g>\n  <g transform=\"translate(52 380)\"><rect x=\"-26\" y=\"-8\" width=\"52\" height=\"8\" rx=\"2\" fill=\"#f48fb0\"/><rect x=\"-24\" y=\"-16\" width=\"48\" height=\"8\" rx=\"2\" fill=\"#fff\"/><rect x=\"-27\" y=\"-24\" width=\"50\" height=\"8\" rx=\"2\" fill=\"#c9a4e8\"/></g>\n</g>\n<g class=\"boy\">\n  <g transform=\"translate(292 380)\"><rect x=\"-11\" y=\"-56\" width=\"22\" height=\"56\" rx=\"7\" fill=\"#2d63d8\"/><rect x=\"-8\" y=\"-64\" width=\"16\" height=\"10\" rx=\"3\" fill=\"#111a3a\"/><rect x=\"-11\" y=\"-36\" width=\"22\" height=\"6\" fill=\"#7fe8ff\"/></g>\n  <g transform=\"translate(100 380)\"><rect x=\"-10\" y=\"-24\" width=\"20\" height=\"24\" rx=\"3\" fill=\"#111a3a\"/><path d=\"M-5-24l-3-14M0-24v-18M5-24l4-14\" stroke=\"#c9d6f5\" stroke-width=\"2.5\"/></g>\n  <g transform=\"translate(52 380)\"><rect x=\"-26\" y=\"-8\" width=\"52\" height=\"8\" rx=\"2\" fill=\"#ff8a2b\"/><rect x=\"-24\" y=\"-16\" width=\"48\" height=\"8\" rx=\"2\" fill=\"#e8f0ff\"/><rect x=\"-27\" y=\"-24\" width=\"50\" height=\"8\" rx=\"2\" fill=\"#3fbf8f\"/></g>\n</g>");
+const r = (n, seed) => { const x = Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); };
+
+// ---------- Japanese pink room pieces ----------
+const blossom = (x, y, s, c = '#ffb7cf') => {
+  let p = '';
+  for (let i = 0; i < 5; i++) {
+    const a = i * 72 * Math.PI / 180 - Math.PI / 2, px = x + Math.cos(a) * s * 0.55, py = y + Math.sin(a) * s * 0.55;
+    p += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(s * 0.48).toFixed(1)}" ry="${(s * 0.36).toFixed(1)}" fill="${c}" transform="rotate(${i * 72 + 90} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
+  }
+  return p + `<circle cx="${x}" cy="${y}" r="${(s * 0.22).toFixed(1)}" fill="#ff7fa8"/>`;
+};
+let branch = '<path d="M-10 70C40 64 70 40 120 44S190 30 230 18M70 50C80 76 104 92 140 96M150 40C164 58 190 66 214 64" stroke="#7a4b3a" stroke-width="5" fill="none" stroke-linecap="round"/>' +
+  '<path d="M120 44C126 30 140 22 150 8M190 30C204 40 222 44 240 40" stroke="#7a4b3a" stroke-width="3" fill="none" stroke-linecap="round"/>';
+[[24, 64, 9], [46, 60, 11], [62, 46, 8], [84, 58, 10], [100, 82, 9], [128, 92, 11], [142, 98, 8], [110, 40, 10], [132, 38, 8], [150, 10, 9],
+ [158, 50, 10], [178, 62, 9], [200, 64, 11], [214, 58, 8], [196, 28, 9], [222, 18, 10], [236, 40, 9], [172, 24, 8]]
+  .forEach(([x, y, s], i) => { branch += blossom(x, y, s, i % 3 ? '#ffb7cf' : '#ffd3e2'); });
+let petals = '';
+for (let i = 0; i < 12; i++) {
+  const x = 20 + r(i, 1) * 360, y = 60 + r(i, 2) * 300, s = 4 + r(i, 3) * 3;
+  petals += `<ellipse class="fall" style="animation-delay:-${(r(i, 4) * 9).toFixed(1)}s;animation-duration:${(7 + r(i, 5) * 5).toFixed(1)}s" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${s.toFixed(1)}" ry="${(s * 0.6).toFixed(1)}" fill="#ffc2d6" opacity=".85"/>`;
+}
+const lantern = (x, y, c) => `<g transform="translate(${x} ${y})"><path d="M0-34v14" stroke="#5a3b30" stroke-width="2"/>` +
+  `<rect x="-9" y="-22" width="18" height="5" rx="2" fill="#3a2a24"/>` +
+  `<ellipse rx="19" ry="24" cy="4" fill="${c}"/>` +
+  [-12, -4, 4, 12].map(o => `<path d="M-18 ${4 + o}q18 ${o > 0 ? 4 : -4} 36 0" stroke="#0002" stroke-width="1.4" fill="none"/>`).join('') +
+  `<ellipse rx="12" ry="20" cy="4" fill="#fff" opacity=".18"/><rect x="-9" y="26" width="18" height="5" rx="2" fill="#3a2a24"/><path d="M0 31v12" stroke="#e0556f" stroke-width="3"/>` +
+  `<circle cy="4" r="34" fill="url(#lanternGlow)" class="tw"/></g>`;
+let shoji = '<rect x="10" y="120" width="118" height="250" rx="3" fill="#fff8f4" stroke="#c99a7a" stroke-width="7"/>';
+for (let i = 1; i < 4; i++) shoji += `<path d="M${10 + i * 29.5} 120v250" stroke="#c99a7a" stroke-width="3"/>`;
+for (let j = 1; j < 6; j++) shoji += `<path d="M10 ${120 + j * 41.7}h118" stroke="#c99a7a" stroke-width="3"/>`;
+shoji += '<rect x="10" y="120" width="118" height="250" fill="url(#shojiGlow)"/>';
+let windowRound = '<g transform="translate(316 196)"><circle r="62" fill="url(#sky)"/>';
+[[-30, 10, 10], [-8, -22, 9], [18, 4, 12], [34, -24, 8], [-22, -40, 8], [6, 30, 9]].forEach(([x, y, s]) => { windowRound += blossom(x, y, s, '#ffcadb'); });
+windowRound += '<path d="M-62 0h124M0-62v124" stroke="#c99a7a" stroke-width="3"/><circle r="62" fill="none" stroke="#b9866a" stroke-width="9"/><circle r="56" fill="none" stroke="#e8c4ae" stroke-width="2"/></g>';
+const scroll = '<g transform="translate(186 110)"><rect x="-30" y="-6" width="60" height="6" rx="3" fill="#8a5a44"/>' +
+  '<rect x="-24" y="0" width="48" height="118" fill="#fff6ea" stroke="#e9cdbb" stroke-width="2"/><rect x="-24" y="0" width="48" height="14" fill="#e88aa8"/><rect x="-24" y="104" width="48" height="14" fill="#e88aa8"/>' +
+  '<path d="M-12 62a14 14 0 1 0 6-14" stroke="#5b3b44" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="12" cy="88" r="4" fill="#d9465f"/>' +
+  '<rect x="-30" y="118" width="60" height="6" rx="3" fill="#8a5a44"/></g>';
+const daruma = '<g transform="translate(244 286)"><ellipse rx="15" ry="17" fill="#e0465f"/><ellipse cy="-2" rx="9" ry="8" fill="#ffe8d8"/><circle cx="-3" cy="-3" r="1.6" fill="#333"/><circle cx="3" cy="-3" r="1.6" fill="#333"/><path d="M-6 6q6 5 12 0" stroke="#f3c64a" stroke-width="2.5" fill="none"/></g>';
+const girlRoom = `
+<g class="girl">
+  <rect width="400" height="500" fill="url(#wallJ)"/>
+  <rect y="300" width="400" height="200" fill="url(#woodJ)"/>
+  <rect y="296" width="400" height="8" fill="#c99a7a"/><rect y="88" width="400" height="7" fill="#c99a7a" opacity=".8"/>
+  ${shoji}
+  ${scroll}
+  ${windowRound}
+  <rect x="222" y="300" width="64" height="6" rx="2" fill="#b9866a"/>${daruma}
+  <g transform="translate(270 300)"><path d="M-8 0h16l-2-16h-12z" fill="#f2e6dc"/>${blossom(0, -24, 7, '#ffb7cf')}${blossom(-9, -18, 5, '#ffd3e2')}${blossom(9, -19, 5, '#ffd3e2')}</g>
+  ${branch}
+  ${lantern(268, 74, '#ff8fb1')}${lantern(366, 68, '#ffb3c8')}
+  <g class="petals">${petals}</g>
+</g>`;
+
+// ---------- sporty smoky room pieces ----------
+let smoke = '';
+for (let i = 0; i < 7; i++) {
+  const x = r(i, 7) * 400, y = 80 + r(i, 8) * 320, rx = 90 + r(i, 9) * 80, ry = 40 + r(i, 10) * 40;
+  smoke += `<ellipse class="smoke" style="animation-delay:-${(r(i, 11) * 14).toFixed(1)}s" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${rx.toFixed(0)}" ry="${ry.toFixed(0)}" fill="url(#smokeG)"/>`;
+}
+const hoop = '<g transform="translate(300 70)"><rect x="-46" y="-6" width="92" height="64" rx="4" fill="#f4f6fa" stroke="#d64b2a" stroke-width="4"/>' +
+  '<rect x="-18" y="18" width="36" height="26" fill="none" stroke="#d64b2a" stroke-width="3"/><ellipse cy="64" rx="22" ry="5" fill="none" stroke="#ff6a2b" stroke-width="4"/>' +
+  '<path d="M-20 66l6 30M-10 68l3 30M0 69v30M10 68l-3 30M20 66l-6 30M-16 80h32M-12 92h24" stroke="#e8ecf3" stroke-width="1.6" fill="none"/></g>';
+const bag = '<g transform="translate(366 150)"><path d="M0-60v24" stroke="#9aa2b0" stroke-width="3"/><path d="M-6-36h12" stroke="#9aa2b0" stroke-width="3"/>' +
+  '<rect x="-24" y="-36" width="48" height="150" rx="22" fill="#c8302a"/><rect x="-24" y="-12" width="48" height="10" fill="#1a1c22"/><rect x="-24" y="80" width="48" height="10" fill="#1a1c22"/>' +
+  '<rect x="-16" y="-30" width="9" height="134" rx="4" fill="#fff" opacity=".14"/></g>';
+const dumbbell = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-16" y="-2.5" width="32" height="5" rx="2" fill="#9aa2b0"/>` +
+  '<rect x="-22" y="-10" width="7" height="20" rx="2" fill="#2a2e36"/><rect x="15" y="-10" width="7" height="20" rx="2" fill="#2a2e36"/>' +
+  '<rect x="-27" y="-7" width="5" height="14" rx="2" fill="#3a404b"/><rect x="22" y="-7" width="5" height="14" rx="2" fill="#3a404b"/></g>';
+const rack = `<g><rect x="16" y="250" width="110" height="8" rx="2" fill="#3a404b"/><rect x="16" y="300" width="110" height="8" rx="2" fill="#3a404b"/>` +
+  `<rect x="18" y="246" width="6" height="74" fill="#2a2e36"/><rect x="118" y="246" width="6" height="74" fill="#2a2e36"/>` +
+  `${dumbbell(44, 240, 0.9)}${dumbbell(96, 240, 0.9)}${dumbbell(44, 290, 1)}${dumbbell(96, 290, 1)}</g>`;
+const poster = '<g transform="translate(40 90)"><rect width="78" height="110" rx="3" fill="#1d2027" stroke="#ff6a2b" stroke-width="3"/>' +
+  '<circle cx="44" cy="30" r="9" fill="#ff6a2b"/><path d="M42 40l-10 26l14 6l-8 22M42 52l16-6l10 10M32 66l-14 8" stroke="#ff6a2b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
+  '<path d="M10 100h58" stroke="#ff6a2b" stroke-width="3" opacity=".7"/></g>';
+const beams = '<path d="M120 0L60 420h140L150 0z" fill="url(#beam)" opacity=".5"/><path d="M290 0L230 420h150L310 0z" fill="url(#beam)" opacity=".38"/>';
+const boyRoom = `
+<g class="boy">
+  <rect width="400" height="500" fill="url(#wallS)"/>
+  <g opacity=".22">${Array.from({ length: 9 }, (_, i) => `<path d="M0 ${110 + i * 34}h400" stroke="#4a505c" stroke-width="1.5"/>`).join('')}</g>
+  ${beams}
+  <rect y="210" width="400" height="5" fill="#ff6a2b" class="tw"/><rect y="200" width="400" height="24" fill="url(#neonG)" opacity=".55" class="tw"/>
+  ${poster}
+  ${hoop}
+  ${rack}
+  ${bag}
+  <g class="smokeL">${smoke}</g>
+</g>`;
+
+const defs = `<defs>
+  <linearGradient id="wallJ" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe4ec"/><stop offset="1" stop-color="#f7b9cc"/></linearGradient>
+  <linearGradient id="woodJ" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1d2c0"/><stop offset="1" stop-color="#e2b49c"/></linearGradient>
+  <radialGradient id="shojiGlow" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#ffd9e5" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe8ff"/><stop offset="1" stop-color="#fff0f5"/></linearGradient>
+  <radialGradient id="lanternGlow"><stop offset="0" stop-color="#fff0c8" stop-opacity=".55"/><stop offset="1" stop-color="#fff0c8" stop-opacity="0"/></radialGradient>
+  <linearGradient id="wallS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f333c"/><stop offset="1" stop-color="#15171c"/></linearGradient>
+  <radialGradient id="smokeG"><stop offset="0" stop-color="#b8bcc6" stop-opacity=".22"/><stop offset="1" stop-color="#b8bcc6" stop-opacity="0"/></radialGradient>
+  <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3df" stop-opacity=".5"/><stop offset="1" stop-color="#fff3df" stop-opacity="0"/></linearGradient>
+  <linearGradient id="neonG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a2b" stop-opacity="0"/><stop offset=".5" stop-color="#ff6a2b" stop-opacity=".9"/><stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></linearGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#fff6c8" stop-opacity=".9"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
+</defs>`;
+
+export const ROOMS_SVG = defs + girlRoom + boyRoom;
+
+// ---------- desks in front of her (upper-body view) ----------
+const girlDesk = `
+<g class="girl">
+  <rect x="-5" y="380" width="410" height="16" rx="4" fill="#e9c3a8"/><rect y="396" width="400" height="104" fill="#d9a98c"/>
+  <path d="M0 404h400" stroke="#c9967a" stroke-width="3"/>
+  <path d="M150 384L156 322H244L250 384Z" fill="#fbe9ef" stroke="#e6b8c8" stroke-width="2"/>
+  <g transform="translate(200 352)" fill="#ff9ec0"><path d="M0 4C-6-6-16 0-8 8L0 14L8 8C16 0 6-6 0 4Z"/></g>
+  <g transform="translate(286 380)"><path d="M-11-26h22l-3 26h-16z" fill="#f6f0ea" stroke="#d9c2b0"/><path d="M-11-18h22" stroke="#7fa86a" stroke-width="3"/><path d="M-3-32q3-6 0-10M4-33q3-5 0-9" stroke="#fff" stroke-width="2" fill="none" opacity=".8" class="tw"/></g>
+  <g transform="translate(340 380)"><path d="M-9 0h18l3-24q-12-6-24 0z" fill="#f2e6dc" stroke="#e0cbbb"/>${blossom(0, -32, 7, '#ffb7cf')}${blossom(-10, -26, 5, '#ffd3e2')}${blossom(10, -27, 5, '#ffd3e2')}</g>
+  <g transform="translate(60 380)"><rect x="-26" y="-8" width="52" height="8" rx="2" fill="#f48fb0"/><rect x="-24" y="-16" width="48" height="8" rx="2" fill="#fff"/><rect x="-27" y="-24" width="50" height="8" rx="2" fill="#c9a4e8"/></g>
+  <g transform="translate(104 380)"><rect x="-9" y="-22" width="18" height="22" rx="3" fill="#ffc6d8"/><path d="M-4-22l-3-14M0-22v-17M4-22l4-13" stroke="#7a5a6a" stroke-width="2.5"/></g>
+</g>`;
+const boyDesk = `
+<g class="boy">
+  <rect x="-5" y="380" width="410" height="16" rx="3" fill="#3a404b"/><rect y="396" width="400" height="104" fill="#1d2027"/><rect y="396" width="400" height="4" fill="#ff6a2b" opacity=".85"/>
+  <path d="M150 384L156 322H244L250 384Z" fill="#23272f" stroke="#0e1014" stroke-width="2"/>
+  <path d="M190 344l14 0l-8 10h10l-16 16l5-12h-9z" fill="#ff6a2b"/>
+  <g transform="translate(300 380)"><rect x="-12" y="-54" width="24" height="54" rx="8" fill="#e8ecf3"/><rect x="-9" y="-62" width="18" height="10" rx="3" fill="#ff6a2b"/><rect x="-12" y="-34" width="24" height="10" fill="#2a2e36"/></g>
+  ${dumbbell(352, 372, 0.9)}
+  <g transform="translate(70 380)"><path d="M-22-6a22 22 0 0 1 44 0" stroke="#2a2e36" stroke-width="6" fill="none"/><rect x="-28" y="-14" width="12" height="16" rx="5" fill="#ff6a2b"/><rect x="16" y="-14" width="12" height="16" rx="5" fill="#ff6a2b"/></g>
+</g>`;
+export const DESK_SVG = girlDesk + boyDesk;

@@ -2,6 +2,23 @@ export type Character = 'girl' | 'boy';
 /** 'auto' follows you: sitting shows the upper body, standing with your legs in view shows the full body. */
 export type Mode = 'auto' | 'upper' | 'full';
 export type Scene = 'upper' | 'full';
+
+/** What you are doing, worked out from the trackers. */
+export interface ActivityState {
+  phone?: boolean;
+  /** eyes closed for 2 s at the desk */
+  dozing?: boolean;
+  smiling?: boolean;
+  /** lying down (full body) */
+  lying?: boolean;
+  /** lying with eyes closed or face not seen */
+  sleeping?: boolean;
+  exercise?: { kind: 'squat' | 'jack'; reps: number } | null;
+  cleaning?: 'sweep' | 'wipe' | null;
+  /** ready-made labels like "😴 Dozing off", "🏋️ Squats × 3" */
+  labels: string[];
+  key: string;
+}
 export type TrackingSource = 'cam' | 'video' | null;
 
 export interface AvatarEngineEvents {
@@ -21,6 +38,8 @@ export interface AvatarEngineEvents {
   scene?: (scene: Scene) => void;
   /** Privacy pause started (true) or ended (false). 'hidden' means the tab or app was left. */
   paused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
+  /** What you are doing changed (dozing, smiling, exercise, bed, cleaning, phone). */
+  activity?: (state: ActivityState) => void;
 }
 
 export interface AvatarEngineOptions {

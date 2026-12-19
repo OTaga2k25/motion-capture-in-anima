@@ -1,7 +1,7 @@
 'use client';
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { AvatarEngine, Character, Mode, Scene, TrackingSource } from '@anime/avatar-engine';
+import type { ActivityState, AvatarEngine, Character, Mode, Scene, TrackingSource } from '@anime/avatar-engine';
 import { ROOMS_SVG, DESK_SVG } from '@anime/avatar-engine';
 import { backgroundCodes, type Background, type Outfit } from './appearance';
 import styles from './AnimeAvatar.module.css';
@@ -28,6 +28,8 @@ export interface AnimeAvatarProps {
   onScene?: (scene: Scene) => void;
   /** Privacy pause on or off ('hidden' when the tab or app was left). */
   onPaused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
+  /** What you are doing changed: dozing, smiling, exercise, bed, cleaning, phone. */
+  onActivity?: (state: ActivityState) => void;
   onReady?: (engine: AvatarEngine) => void;
 }
 
@@ -45,6 +47,7 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
   const [loadingText, setLoadingText] = useState('Loading 3D engine…');
   const [scene, setScene] = useState<Scene>(props.mode === 'full' ? 'full' : 'upper');
   const [paused, setPaused] = useState(false);
+  const [labels, setLabels] = useState<string[]>([]);
 
   // create the engine once; it loads three.js and the avatar in the browser
   useEffect(() => {
@@ -68,7 +71,8 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
           starting: s => propsRef.current.onStarting?.(s),
           tracking: s => propsRef.current.onTracking?.(s),
           scene: s => { setScene(s); propsRef.current.onScene?.(s); },
-          paused: (v, why) => { setPaused(v); propsRef.current.onPaused?.(v, why); }
+          paused: (v, why) => { setPaused(v); propsRef.current.onPaused?.(v, why); },
+          activity: st => { setLabels(st.labels); propsRef.current.onActivity?.(st); }
         }
       });
       engine.setMirror(p.mirror ?? true);
@@ -118,6 +122,11 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
       <video id="pv" ref={videoRef} playsInline muted className={props.showCamera ? `${styles.preview} show` : styles.preview}
         style={{ transform: (props.mirror ?? true) ? 'scaleX(-1)' : 'none' }} />
       {paused && <div id="brb" className={styles.brb} role="status">Be right back</div>}
+      {!paused && labels.length > 0 && (
+        <ul id="activity" className={styles.activity} aria-live="polite" aria-label="What you are doing">
+          {labels.map(l => <li key={l.replace(/ × \d+$/, '')}>{l}</li>)}
+        </ul>
+      )}
       <div id="load" className={styles.loading}>{loadingText}</div>
     </div>
   );

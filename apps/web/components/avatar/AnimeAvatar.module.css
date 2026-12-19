@@ -74,6 +74,22 @@
   to { opacity: 1; }
 }
 
+/* falling sakura petals (pink room) and drifting smoke (sporty room) */
+.stage :global(.fall) { animation: fall 9s linear infinite; transform-box: fill-box; }
+@keyframes fall {
+  from { transform: translate(-20px, -120px) rotate(0deg); opacity: 0; }
+  15% { opacity: .9; }
+  to { transform: translate(40px, 260px) rotate(320deg); opacity: 0; }
+}
+.stage :global(.smoke) { animation: smoke 16s ease-in-out infinite alternate; }
+@keyframes smoke {
+  from { transform: translateX(-30px); opacity: .6; }
+  to { transform: translateX(40px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage :global(.fall), .stage :global(.smoke), .stage :global(.tw) { animation: none; }
+}
+
 .stage[data-c=g] :global(.boy),
 .stage[data-c=b] :global(.girl),
 .stage[data-c=gs] :global(.girl),
@@ -86,10 +102,20 @@
   bottom: 0;
   height: 16%;
   display: none;
-  background: #f0c9d6;
+  /* tatami: woven green-gold mats with dark borders */
+  background:
+    linear-gradient(90deg, transparent 49.4%, #5d6b3a 49.4% 50.6%, transparent 50.6%) 0 0 / 50% 100%,
+    repeating-linear-gradient(0deg, #d8d29a 0 3px, #cdc68c 3px 6px);
+  border-top: 6px solid #5d6b3a;
 }
 
-.stage[data-c=b] .floor { background: #1b2d63; }
+/* gym floor: dark rubber with an orange court line */
+.stage[data-c=b] .floor {
+  background:
+    linear-gradient(0deg, transparent 38%, #ff6a2b 38% 41%, transparent 41%),
+    repeating-linear-gradient(90deg, #22252c 0 22px, #1c1f25 22px 44px);
+  border-top: 6px solid #3a404b;
+}
 
 .stage[data-c=gs] .floor { background: transparent; }
 
@@ -113,4 +139,42 @@
   border: 2px solid #ffb8cf;
   pointer-events: none;
   white-space: nowrap;
+}
+
+/* What you are doing: small labels in the top-left corner, like stickers */
+.activity {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  z-index: 2;
+  pointer-events: none;
+  max-width: 60%;
+}
+
+.activity li {
+  padding: .3em .85em;
+  border-radius: 999px;
+  background: #ffffffe8;
+  color: #4a2238;
+  font-weight: 800;
+  font-size: clamp(12px, 3.4vw, 16px);
+  box-shadow: 0 3px 10px rgba(60, 20, 45, .22);
+  animation: pop .25s ease-out;
+  white-space: nowrap;
+}
+
+@keyframes pop {
+  from { transform: scale(.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity li { animation: none; }
 }

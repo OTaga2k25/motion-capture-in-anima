@@ -81,3 +81,21 @@ With no settings, everything is saved only in that browser, and the 6-digit code
 
 Tests: `npm test --workspace @anime/web`.
 
+## Activities (for the demo)
+
+She notices what you are doing and shows a small label in the corner:
+
+| You | She | Label |
+|---|---|---|
+| Hold your phone | holds an anime phone | 📱 On phone |
+| Close your eyes for 2 s at the desk (head on the desk too) | dozes with floating Z z z | 😴 Dozing off |
+| Smile | smiles with sparkles | 😊 Smiling |
+| Squats (full body) | squats, with a counter | 🏋️ Squats × n |
+| Jumping jacks (full body) | jumps, with a counter | 🤸 Jumping jacks × n |
+| Lie down (full body) | lies on an anime bed | 🛏️ Resting in bed |
+| Lie down with eyes closed | sleeps under a blanket, Z z z | 🛏️ Sleeping |
+| Sweep with both hands low | sweeps with a broom | 🧹 Sweeping |
+| Wipe the desk with one hand | wipes with a cloth | 🧽 Wiping |
+
+Rooms: a Japanese pink room for the girl (shoji screen, round sakura window, lanterns, tatami) and a sporty smoky room for the boy (spotlights, hoop, punching bag, weights, gym floor).
+

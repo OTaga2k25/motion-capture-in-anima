@@ -5,6 +5,8 @@ import { createCapture } from './capture.js';
 import { createAutoFraming } from './framing.js';
 import { matchPhones, createPhoneHold, makePhoneMesh } from './phone.js';
 import { createPersonLock, keepOnly, faceSpot, handIsMine, handSizeOk } from './privacy.js';
+import { createActivity } from './activity.js';
+import { createProps } from './props.js';
 import { createHeadFilter, faceInputRotation, localHead, neckRotation, poseHead } from './head.js';
 import { trackLeg, alignStance } from './legs.js';
 import { assignHands, handReference, poseArms, reconcilePalms, wristDirection } from './hands.js';
@@ -913,6 +915,7 @@ function onFace(r) {
   const src = name => opt.mirror ? name.replace(/Left|Right/, m => m === 'Left' ? 'Right' : 'Left') : name;
   const g = name => b[src(name)] || 0;
   const shut = side => Math.max(ramp(g('eyeBlink' + side), 0.1, 0.45), lid[src(side)] ?? 0);
+  activity.face({ closed: Math.min(shut('Left'), shut('Right')), smile: (g('mouthSmileLeft') + g('mouthSmileRight')) / 2 }, now);
   if (arkit.length >= 20) {
     for (const [std, actual] of arkit) E[actual] = std.startsWith('eyeBlink') ? shut(std.slice(8)) : g(std);
   } else {
@@ -963,6 +966,7 @@ function onFace(r) {
 const U = { L: { sh: 11, el: 13, wr: 15, ix: 19, pk: 17 }, R: { sh: 12, el: 14, wr: 16, ix: 20, pk: 18 } };
 function onPose(r) {
   r = lockPose(r);
+  if (r?.landmarks?.[0]) activity.body(r.landmarks[0], aspectNow(), performance.now());
   if (!r.worldLandmarks?.length) { pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
   pose2D = N;
@@ -991,6 +995,7 @@ const BIDS = { L: { sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27, ix: 19, pk: 
 const _bm2 = new THREE.Matrix4();
 function onPoseBody(r) {
   r = lockPose(r);
+  if (r?.landmarks?.[0]) activity.body(r.landmarks[0], aspectNow(), performance.now());
   const now = performance.now();
   if (!r.worldLandmarks?.length) { faceRot = 0; pose2D = null; autoSee(null); return; }
   const W = smoothPts('poseW', r.worldLandmarks[0], 1.0, 1.5), N = smoothPts('poseN', r.landmarks[0], 1.5, 4, ['x', 'y']).map((p, i) => ({ ...p, visibility: r.landmarks[0][i].visibility }));
@@ -1142,6 +1147,12 @@ function onHands(r) {
       hand.oy = ease(prev.oy, (ref.y - img.y * vh) / ref.fw);
       hand.sc = ease(prev.sc, img.s * vh / ref.fw);
     }
+  }
+  // hands below your chin moving back and forth: wiping (for the cleaning activity)
+  if (faceRef) {
+    const fresh = s => hands[s].c && now - hands[s].t < handFresh() && hands[s].img;
+    activity.hands({ left: fresh('left') ? hands.left.img : null, right: fresh('right') ? hands.right.img : null },
+      { x: faceRef.x / vh, y: faceRef.y / vh, s: faceRef.fw / vh }, now);
   }
 }
 
@@ -1304,6 +1315,7 @@ function loop() {
     drive(t);
     vrm.update(dt);
     placePhones();
+    updateActivity(t);
   }
   renderer.render(scene, view.flat ? oc : pc);
 }
@@ -1311,6 +1323,33 @@ function loop() {
 const phoneHold = createPhoneHold();
 const phones = { left: makePhoneMesh(THREE, RoundedBoxGeometry), right: makePhoneMesh(THREE, RoundedBoxGeometry) };
 scene.add(phones.left, phones.right);
+// ---------- what you are doing (dozing, smiling, exercise, bed, cleaning) ----------
+const activity = createActivity();
+const props = createProps(THREE, RoundedBoxGeometry, scene);
+props.setLook(curChar === 'b' ? 'boy' : 'girl');
+let actKey = '', actState = null;
+const _fc = new THREE.Vector3();
+function updateActivity(t) {
+  const now = performance.now();
+  if (mode !== 'cam' && mode !== 'video') {
+    if (actKey) { activity.reset(); actKey = ''; actState = null; on.activity?.({ labels: [], key: '' }); }
+    props.hideAll();
+    return;
+  }
+  activity.phone(opt.phone && (phoneHold.on('left') || phoneHold.on('right')));
+  const st = actState = activity.state(now);
+  if (st.dozing && lastFaceT == null) {
+    // head down on the desk: eyes shut, head bowed
+    for (const [std, actual] of arkit) if (std.startsWith('eyeBlink')) E[actual] = 1;
+    if (hasPreset.has('blinkLeft')) E.blinkLeft = 1;
+    if (hasPreset.has('blinkRight')) E.blinkRight = 1;
+    if (hasPreset.has('blink')) E.blink = 1;
+    T.pitch = 0.5;
+  }
+  if (rig.head) faceCenter(_fc);
+  props.update(st, rig, { t, full: scn === 'full', CR, CU, face: rig.head ? _fc : null, faceW });
+  if (st.key !== actKey) { actKey = st.key; on.activity?.(st); }
+}
 function onObjects(r) {
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
   const found = (r.detections || []).filter(d => d.categories?.[0]?.categoryName === 'cell phone' && d.boundingBox)
@@ -1399,6 +1438,7 @@ function setOutfit(part, hex) { outfit[part] = hex || null; paintOutfit(part, he
 function pickChar(c) {
   if (!CHARS[c]) c = 'g';
   curChar = c;
+  props.setLook(c === 'b' ? 'boy' : 'girl');
   loadVRM(CHARS[c].url, CHARS[c].label);
 }
 function dispose() {
@@ -1468,6 +1508,7 @@ if (opts.debug) {
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
   api.debug = { setMode: m => mode = m, mode: () => mode, person, pauseFor: r => pause(r), hidden: () => onHidden(), ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), deskPose: res => onPose(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
+    activity: () => actState, actFace: (info) => activity.face(info, performance.now()), props: () => props.objects,
     objects: res => onObjects(res), phone: s => ({ on: phoneHold.on(s), visible: phones[s].visible, pos: phones[s].visible ? phones[s].getWorldPosition(new THREE.Vector3()).toArray() : null, screen: new THREE.Vector3(0, 0, 1).applyQuaternion(phones[s].quaternion).toArray() }),
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,
     setE: o => { for (const k in E) E[k] = 0; for (const [std, a] of arkit) if (std in o) E[a] = o[std]; for (const k in o) if (PRESETS.includes(k) && hasPreset.has(k)) E[k] = o[k]; },
