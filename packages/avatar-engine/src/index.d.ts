@@ -40,6 +40,8 @@ export interface AvatarEngineEvents {
   paused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
   /** What you are doing changed (dozing, smiling, exercise, bed, cleaning, phone). */
   activity?: (state: ActivityState) => void;
+  /** Phone finder status: 'off', 'loading', 'ready', 'seen 63%' or 'failed: …'. */
+  phoneStatus?: (status: string) => void;
 }
 
 export interface AvatarEngineOptions {
@@ -67,6 +69,7 @@ export interface AvatarEngine {
   setMode(mode: Mode): void;
   /** Show an anime phone in her hand when you hold a phone. Only phones are detected; nothing from the camera picture is shown. */
   setPhone(on: boolean): void;
+  readonly phoneStatus: string;
   /** What is shown right now. */
   readonly scene: Scene;
   setMirror(on: boolean): void;

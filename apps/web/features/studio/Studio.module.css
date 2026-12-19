@@ -157,3 +157,9 @@
   font-weight: 800;
   text-decoration: underline;
 }
+
+.status {
+  font-weight: 600;
+  opacity: .8;
+  margin-left: 4px;
+}

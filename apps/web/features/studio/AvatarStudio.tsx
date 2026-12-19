@@ -30,6 +30,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
   );
   const [meta, setMeta] = useState('');
   const [paused, setPaused] = useState(false);
+  const [phoneStatus, setPhoneStatus] = useState('off');
 
   // P pauses or resumes the camera (not while typing in a field)
   useEffect(() => {
@@ -58,7 +59,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
       {loaded && (
         <AnimeAvatar ref={avatar} character={character} mode={mode} background={background}
           {...settings} outfit={outfit} showCamera={showCamera} avatars={avatars} debug={debug}
-          onStatus={setStatus} onMeta={setMeta} onScene={setScene} onTracking={handleTracking} onPaused={v => { setPaused(v); if (v) setShowCamera(false); }}
+          onStatus={setStatus} onMeta={setMeta} onScene={setScene} onTracking={handleTracking} onPaused={v => { setPaused(v); if (v) setShowCamera(false); }} onPhoneStatus={setPhoneStatus}
           onStarting={source => { setStarting(source); setShowCamera(false); }}
           onReady={engine => { setReady(true); onEngine?.(engine); }} />
       )}
@@ -66,7 +67,7 @@ export default function AvatarStudio({ avatars, debug, onEngine }: AvatarStudioP
       <p id="msg" className={styles.status} aria-live="polite">{status}</p>
       <CaptureControls avatar={avatar} ready={ready} starting={starting} tracking={tracking} paused={paused}
         showCamera={showCamera} onTogglePreview={() => setShowCamera(value => !value)} />
-      <StudioSettings settings={settings} outfit={outfit} onSettings={setSettings} onOutfit={saveOutfit} />
+      <StudioSettings settings={settings} outfit={outfit} onSettings={setSettings} onOutfit={saveOutfit} phoneStatus={phoneStatus} />
       <p id="meta" className={styles.meta}>{meta}</p>
     </main>
   );

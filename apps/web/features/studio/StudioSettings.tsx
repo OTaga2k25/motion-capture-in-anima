@@ -16,6 +16,8 @@ interface StudioSettingsProps {
   outfit: Outfit;
   onSettings: (settings: Settings) => void;
   onOutfit: (outfit: Outfit) => void;
+  /** the phone finder's status, shown next to its switch */
+  phoneStatus?: string;
 }
 
 const switches = [
@@ -25,7 +27,10 @@ const switches = [
   { id: 'ophone', key: 'phone', label: 'Phone in hand', title: 'Show an anime phone when you hold a phone in view.' }
 ] as const;
 
-export default function StudioSettings({ settings, outfit, onSettings, onOutfit }: StudioSettingsProps) {
+const phoneText = (s: string) =>
+  s === 'loading' ? 'loading…' : s === 'ready' ? 'ready, no phone seen' : s.startsWith('seen') ? `phone ${s.slice(5)}` : s.startsWith('failed') ? 'could not load' : '';
+
+export default function StudioSettings({ settings, outfit, onSettings, onOutfit, phoneStatus = 'off' }: StudioSettingsProps) {
   return (
     <div className={styles.settings} role="group" aria-label="Avatar settings">
       {switches.map(item => (
@@ -33,6 +38,9 @@ export default function StudioSettings({ settings, outfit, onSettings, onOutfit 
           <input type="checkbox" id={item.id} checked={settings[item.key]}
             onChange={event => onSettings({ ...settings, [item.key]: event.target.checked })} />
           {item.label}
+          {item.key === 'phone' && settings.phone && phoneText(phoneStatus) && (
+            <small id="phone-status" className={styles.status} title={phoneStatus}>({phoneText(phoneStatus)})</small>
+          )}
         </label>
       ))}
       <label>

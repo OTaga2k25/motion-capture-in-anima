@@ -654,14 +654,52 @@ let base = null, calib = 0, rawHead = null, pose2D = null, poseBase = null, pose
 let mpLib = null, mpFs = null, poseFullL = null, poseFullLoading = false;
 // phone finder: Google's object detector, allowed to report only phones; loads in the background
 let objL = null, objLoading = false, objLastT = 0;
+let phoneStatus = 'off';
+function setPhoneStatus(s) { if (s !== phoneStatus) { phoneStatus = s; on.phoneStatus?.(s); } }
 async function ensureObj() {
   if (disposed || !opt.phone || !mpLib || objL || objLoading) return;
   objLoading = true;
+  setPhoneStatus('loading');
   try {
+    // it looks at a zoomed-in square around each hand (IMAGE mode), not the whole picture:
+    // the whole picture shrunk to 320 x 320 leaves a hand-held phone only a few pixels big.
+    // A phone is often taken for a remote control, so both count.
     objL = await makeTask(mpLib.ObjectDetector, 'object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite',
-      { scoreThreshold: 0.3, maxResults: 3, categoryAllowlist: ['cell phone'] });
-  } catch (e) { /* the phone is optional */ }
-  finally { objLoading = false; }
+      { runningMode: 'IMAGE', scoreThreshold: 0.2, maxResults: 4, categoryAllowlist: ['cell phone', 'remote'] });
+    setPhoneStatus(objL ? 'ready' : 'off');
+  } catch (e) {
+    setPhoneStatus('failed: ' + (e?.message || e));
+  } finally { objLoading = false; }
+}
+// a square around each hand, enlarged into this canvas for the phone finder
+const cropCv = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+if (cropCv) cropCv.width = cropCv.height = 320;
+function findPhones(now) {
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  if (!objL || !cropCv || !vw || !vh) return;
+  const g = cropCv.getContext('2d', { willReadFrequently: false });
+  const found = [];
+  let best = 0;
+  for (const s of SIDES) {
+    const h = hands[s];
+    if (!h.c || now - h.t > 1000 || !h.img) continue;
+    // centre and size in pixels: about six palm lengths, so a phone held at the fingertips fits
+    const cx = h.img.x / (vw / vh) * vw, cy = h.img.y * vh;
+    const side = clamp(h.img.s * vh * 6, 180, Math.min(vw, vh));
+    const x0 = clamp(cx - side / 2, 0, vw - side), y0 = clamp(cy - side / 2, 0, vh - side);
+    g.drawImage(vid, x0, y0, side, side, 0, 0, 320, 320);
+    let r;
+    try { r = objL.detect(cropCv); } catch (e) { continue; }
+    for (const d of r.detections || []) {
+      const c = d.categories?.[0], bb = d.boundingBox;
+      if (!c || !bb) continue;
+      best = Math.max(best, c.score);
+      const k = side / 320;
+      found.push({ score: c.score, box: { x: (x0 + bb.originX * k) / vh, y: (y0 + bb.originY * k) / vh, w: bb.width * k / vh, h: bb.height * k / vh } });
+    }
+  }
+  if (phoneStatus.startsWith('ready') || phoneStatus.startsWith('seen')) setPhoneStatus(best ? `seen ${Math.round(best * 100)}%` : 'ready');
+  phoneHold.update(matchPhones(found, { left: hands.left.img, right: hands.right.img }, now), now);
 }
 let trackerLoad = null;
 const makeTask = async (Cls, path, extra) => {
@@ -765,9 +803,9 @@ function track() {
     return;
   }
   const handInView = SIDES.some(s => hands[s].c && ts - hands[s].t < 1000);
-  if (opt.phone && objL && handInView && ts - objLastT > 500) {
+  if (opt.phone && objL && handInView && ts - objLastT > 400) {
     objLastT = ts;
-    try { onObjects(objL.detectForVideo(vid, ts)); } catch (e) { /* skip */ }
+    try { findPhones(ts); } catch (e) { /* skip */ }
   }
   // average pass time; switch with a gap so it does not flip back and forth
   trackMs += (performance.now() - ts - trackMs) * 0.1;
@@ -1477,7 +1515,9 @@ const api = {
   setZoom: z => { view.zoom = +z; cam(); },
   setOutfit,
   /** Show an anime phone in her hand when you hold a phone (default on). */
-  setPhone: v => { opt.phone = !!v; if (opt.phone) ensureObj(); else phoneHold.reset(); },
+  setPhone: v => { opt.phone = !!v; if (opt.phone) ensureObj(); else { phoneHold.reset(); setPhoneStatus('off'); } },
+  /** 'off', 'loading', 'ready', 'seen 63%' (best phone score near your hands), or 'failed: …' */
+  get phoneStatus() { return phoneStatus; },
   /** Privacy pause: turns the camera off; others see her still with "Be right back". */
   pause: () => pause('button'),
   /** Turns the camera back on after a pause. */
@@ -1508,6 +1548,7 @@ if (opts.debug) {
   const jitter = (o, s) => JSON.parse(JSON.stringify(o), (k, v) => typeof v === 'number' && (k === 'x' || k === 'y' || k === 'z') ? v + (Math.random() * 2 - 1) * s : v);
   api.debug = { setMode: m => mode = m, mode: () => mode, person, pauseFor: r => pause(r), hidden: () => onHidden(), ready: () => !!vrm, setScene: (s, q) => { autoOn = false; setScene(s, q); }, autoSee, setAuto: v => { autoOn = !!v; autoFraming.reset(); }, pickChar, scn: () => scn,
     pose: res => onPoseBody(res), deskPose: res => onPose(res), feed: (res, fr) => { faceRef = { ...fr, t: performance.now() }; onHands(res); },
+    fakePhoneFinder: fn => { objL = { detect: c => fn(c), close() {} }; setPhoneStatus('ready'); }, phoneStatus: () => phoneStatus, findPhones: () => findPhones(performance.now()),
     activity: () => actState, actFace: (info) => activity.face(info, performance.now()), props: () => props.objects,
     objects: res => onObjects(res), phone: s => ({ on: phoneHold.on(s), visible: phones[s].visible, pos: phones[s].visible ? phones[s].getWorldPosition(new THREE.Vector3()).toArray() : null, screen: new THREE.Vector3(0, 0, 1).applyQuaternion(phones[s].quaternion).toArray() }),
     face: res => onFace(res), E: () => ({ ...E }), T: () => ({ ...T }), arkit: () => arkit.length, hands, limbs,

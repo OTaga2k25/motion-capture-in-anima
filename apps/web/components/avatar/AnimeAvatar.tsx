@@ -30,6 +30,8 @@ export interface AnimeAvatarProps {
   onPaused?: (paused: boolean, reason?: 'button' | 'hidden') => void;
   /** What you are doing changed: dozing, smiling, exercise, bed, cleaning, phone. */
   onActivity?: (state: ActivityState) => void;
+  /** Phone finder status, for showing next to the phone setting. */
+  onPhoneStatus?: (status: string) => void;
   onReady?: (engine: AvatarEngine) => void;
 }
 
@@ -72,7 +74,8 @@ const AnimeAvatar = forwardRef<AnimeAvatarHandle, AnimeAvatarProps>(function Ani
           tracking: s => propsRef.current.onTracking?.(s),
           scene: s => { setScene(s); propsRef.current.onScene?.(s); },
           paused: (v, why) => { setPaused(v); propsRef.current.onPaused?.(v, why); },
-          activity: st => { setLabels(st.labels); propsRef.current.onActivity?.(st); }
+          activity: st => { setLabels(st.labels); propsRef.current.onActivity?.(st); },
+          phoneStatus: s => propsRef.current.onPhoneStatus?.(s)
         }
       });
       engine.setMirror(p.mirror ?? true);
