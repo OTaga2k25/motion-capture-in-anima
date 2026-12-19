@@ -286,6 +286,13 @@ function measureChest() {
   if (box.f > -1e8) chestBox = { ...box, bone: cb };
 }
 // a hand target inside her chest or belly is moved out in front of it
+// whether a point is inside her chest (with a small margin for the sleeve)
+function inChest(p, m = 0.03) {
+  if (!chestBox) return false;
+  const B = chestBox, l = B.bone.worldToLocal(_ic.copy(p)), fz = l.z * flip;
+  return l.x > B.x0 - m && l.x < B.x1 + m && l.y > B.y0 - 0.08 && l.y < B.y1 + 0.03 && fz < B.f + m && fz > -B.k - m;
+}
+const _ic = new THREE.Vector3(), _pl0 = new THREE.Vector3(), _em = new THREE.Vector3();
 function pushOut(p) {
   if (!chestBox) return p;
   const B = chestBox, l = B.bone.worldToLocal(p.clone()), m = 0.045, fz = l.z * flip;
@@ -400,6 +407,18 @@ function reach(s, target, handDir, palm, k, elbowHint) {
   if (_pl.lengthSq() < 1e-6) _pl.set(sd, -1, -0.3).applyQuaternion(body.quaternion).addScaledVector(_st, -_pl.dot(_st));
   _pl.normalize();
   _E2.copy(_S).addScaledVector(_st, a).addScaledVector(_pl, hgt);
+  // the elbow or the upper arm inside her chest (chin on your hand, arms crossed): swing the
+  // elbow out to the side around the shoulder-hand line until the arm is clear of the body
+  const hits = () => inChest(_E2) || inChest(_em.copy(_S).lerp(_E2, 0.6));
+  // (at the desk; in full body a hanging arm close beside her is normal)
+  if (scn !== 'full' && hits()) {
+    _pl0.copy(_pl);
+    for (const w of [0.3, 0.55, 0.8, 1]) {
+      _pl.copy(_pl0).lerp(_tS, w).normalize();
+      _E2.copy(_S).addScaledVector(_st, a).addScaledVector(_pl, hgt);
+      if (!hits()) break;
+    }
+  }
   const upDir = _E2.clone().sub(_S), loDir = _S.clone().addScaledVector(_st, d).sub(_E2);
   aimB(s + 'UpperArm', upDir, loDir, FWD, k);
   const normal = palm?.lengthSq() > 1e-8 ? palm : null;
@@ -953,7 +972,10 @@ function onFace(r) {
   const src = name => opt.mirror ? name.replace(/Left|Right/, m => m === 'Left' ? 'Right' : 'Left') : name;
   const g = name => b[src(name)] || 0;
   const shut = side => Math.max(ramp(g('eyeBlink' + side), 0.1, 0.45), lid[src(side)] ?? 0);
-  activity.face({ closed: Math.min(shut('Left'), shut('Right')), smile: (g('mouthSmileLeft') + g('mouthSmileRight')) / 2 }, now);
+  // for dozing, only a real eyelid closure counts: looking down at a book or phone lowers the
+  // lids and lifts Google's blink score a lot, so its score must be very high here
+  const shutHard = side => Math.max(ramp(g('eyeBlink' + side), 0.5, 0.9), lid[src(side)] ?? 0);
+  activity.face({ closed: Math.min(shutHard('Left'), shutHard('Right')), smile: (g('mouthSmileLeft') + g('mouthSmileRight')) / 2 }, now);
   if (arkit.length >= 20) {
     for (const [std, actual] of arkit) E[actual] = std.startsWith('eyeBlink') ? shut(std.slice(8)) : g(std);
   } else {
@@ -1375,6 +1397,7 @@ function updateActivity(t) {
     return;
   }
   activity.phone(opt.phone && (phoneHold.on('left') || phoneHold.on('right')));
+  activity.setFull(scn === 'full');
   const st = actState = activity.state(now);
   if (st.dozing && lastFaceT == null) {
     // head down on the desk: eyes shut, head bowed
@@ -1567,6 +1590,7 @@ if (opts.debug) {
       return [(P.x - F.x) * asp / u, (P.y - F.y) / u];
     },
     faceRefNow: () => faceRef, handState: s => ({ ox: hands[s].ox, oy: hands[s].oy, sc: hands[s].sc, t: performance.now() - hands[s].t }),
+    elbowInChest: s => { const p = W(s + 'LowerArm'), q = W(s + 'UpperArm'); return p && q ? inChest(p, 0) || inChest(q.lerp(p, 0.6), 0) : null; },
     insideChest: n => { const p = W(n); if (!p || !chestBox) return null; const B = chestBox, l = B.bone.worldToLocal(p.clone()), fz = l.z * flip;
       return l.x > B.x0 && l.x < B.x1 && l.y > B.y0 && l.y < B.y1 && fz < B.f && fz > -B.k; },
     facing: () => new THREE.Vector3(0, 0, 1).applyQuaternion(body.quaternion).z,

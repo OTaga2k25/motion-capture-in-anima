@@ -145,7 +145,8 @@ export function createProps(THREE, RoundedBoxGeometry, scene) {
       // hands apart: held in one hand, pointing down and a little out
       if (_c.length() < 0.1 || _c.length() > 0.45) { _c.set(0.2 * Math.sign(top.x || 1), -1, 0.25); top.copy(_b); }
       _c.normalize();
-      if (_c.y > -0.5) { _c.y = -0.5; _c.normalize(); }
+      // a broom points mostly down to the floor
+      _c.lerp(_d.set(0, -1, 0), 0.65).normalize();
       broom.quaternion.setFromUnitVectors(_d.set(0, -1, 0), _c);
       broom.position.copy(top).addScaledVector(_c, -0.1);
     }

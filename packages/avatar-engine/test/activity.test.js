@@ -22,6 +22,7 @@ const jackOpen = () => standing({ 15: P(0.62, 0.1), 16: P(0.38, 0.1), 13: P(0.63
 const lyingBody = () => standing({ 11: P(0.3, 0.62), 12: P(0.3, 0.66), 23: P(0.55, 0.62), 24: P(0.55, 0.66), 0: P(0.2, 0.62), 25: P(0.7, 0.62), 26: P(0.7, 0.66), 27: P(0.85, 0.62), 28: P(0.85, 0.66) });
 
 function run(act, from, to, step, fn) { for (let t = from; t <= to; t += step) fn(t); return to; }
+const fullBody = () => { const a = createActivity(); a.setFull(true); return a; };
 
 test('swing counter: counts back-and-forth, a gap starts again', () => {
   const s = createSwing(3000);
@@ -60,7 +61,7 @@ test('smile', () => {
 });
 
 test('squats are counted', () => {
-  const a = createActivity();
+  const a = fullBody();
   let t = 0;
   for (let rep = 0; rep < 3; rep++) {
     t = run(a, t, t + 600, 50, tt => a.body(standing(), A, tt)) + 50;
@@ -73,7 +74,7 @@ test('squats are counted', () => {
 });
 
 test('jumping jacks are counted', () => {
-  const a = createActivity();
+  const a = fullBody();
   let t = 0;
   for (let rep = 0; rep < 4; rep++) {
     t = run(a, t, t + 300, 50, tt => a.body(jackOpen(), A, tt)) + 50;
@@ -83,29 +84,30 @@ test('jumping jacks are counted', () => {
 });
 
 test('just standing or raising one hand is not exercise', () => {
-  const a = createActivity();
+  const a = fullBody();
   run(a, 0, 3000, 50, t => a.body(standing({ 16: P(0.4, 0.1) }), A, t));
   assert.equal(a.state(3000).exercise, null);
 });
 
 test('lying down: resting in bed; eyes closed (or face not seen): sleeping', () => {
-  const a = createActivity();
+  const a = fullBody();
   run(a, 0, 1500, 50, t => { a.body(lyingBody(), A, t); a.face({ closed: 0.05 }, t); });
   let s = a.state(1500);
   assert.equal(s.lying, true); assert.equal(s.sleeping, false);
   assert.ok(s.labels.includes('🛏️ Resting in bed'));
-  run(a, 1550, 4000, 50, t => { a.body(lyingBody(), A, t); a.face({ closed: 0.95 }, t); });
-  s = a.state(4000);
+  run(a, 1550, 4500, 50, t => { a.body(lyingBody(), A, t); a.face({ closed: 0.95 }, t); });
+  s = a.state(4500);
   assert.equal(s.sleeping, true); assert.equal(s.dozing, false, 'in bed it is sleeping, not dozing');
-  run(a, 4050, 6000, 50, t => a.body(standing(), A, t));
-  assert.equal(a.state(6000).lying, false, 'got up');
+  run(a, 4550, 6500, 50, t => a.body(standing(), A, t));
+  assert.equal(a.state(6500).lying, false, 'got up');
 });
 
 test('sweeping: both hands low together, swinging side to side', () => {
-  const a = createActivity();
+  const a = fullBody();
   run(a, 0, 3000, 50, t => {
-    const dx = Math.sin(t / 1000 * Math.PI * 2 * 0.8) * 0.06;
+    const dx = Math.sin(t / 1000 * Math.PI * 2 * 1.0) * 0.06;
     a.body(standing({ 15: P(0.52 + dx, 0.62), 16: P(0.48 + dx, 0.66) }), A, t);
+    a.state(t);
   });
   assert.equal(a.state(3000).cleaning, 'sweep');
   // the engine asks for the state every frame
@@ -114,7 +116,7 @@ test('sweeping: both hands low together, swinging side to side', () => {
 });
 
 test('walking with arms down (no swinging together) is not sweeping', () => {
-  const a = createActivity();
+  const a = fullBody();
   run(a, 0, 3000, 50, t => a.body(standing({ 15: P(0.6 + Math.sin(t / 300) * 0.03, 0.55), 16: P(0.4 - Math.sin(t / 300) * 0.03, 0.55) }), A, t));
   assert.equal(a.state(3000).cleaning, null);
 });
@@ -122,7 +124,7 @@ test('walking with arms down (no swinging together) is not sweeping', () => {
 test('wiping the desk: one hand below the chin moving back and forth', () => {
   const a = createActivity();
   const face = { x: 0.66, y: 0.35, s: 0.2 };
-  run(a, 0, 3000, 50, t => a.hands({ right: { x: 0.66 + Math.sin(t / 1000 * Math.PI * 2) * 0.1, y: 0.8 } }, face, t));
+  run(a, 0, 3000, 50, t => { a.hands({ right: { x: 0.66 + Math.sin(t / 1000 * Math.PI * 2) * 0.15, y: 0.8 } }, face, t); a.state(t); });
   assert.equal(a.state(3000).cleaning, 'wipe');
 });
 
@@ -137,4 +139,52 @@ test('phone label', () => {
   const a = createActivity();
   a.phone(true);
   assert.ok(a.state(0).labels.includes('📱 On phone'));
+});
+
+// ---------- false alarms seen in real videos ----------
+test('sitting down on a chair and getting up later is not a squat', () => {
+  const a = fullBody();
+  let t = run(a, 0, 800, 50, tt => a.body(standing(), A, tt));
+  t = run(a, t + 50, t + 4000, 50, tt => a.body(squatDown(), A, tt));
+  t = run(a, t + 50, t + 800, 50, tt => a.body(standing(), A, tt));
+  assert.equal(a.state(t).exercise, null);
+});
+
+test('lifting a knee with arms out is not a jumping jack', () => {
+  const a = fullBody();
+  const knee = () => standing({ 15: P(0.66, 0.3), 16: P(0.34, 0.3), 25: P(0.6, 0.6), 27: P(0.66, 0.7), 28: P(0.36, 0.9) });
+  let t = 0;
+  for (let i = 0; i < 4; i++) {
+    t = run(a, t, t + 400, 50, tt => a.body(knee(), A, tt)) + 50;
+    t = run(a, t, t + 400, 50, tt => a.body(standing(), A, tt)) + 50;
+  }
+  assert.equal(a.state(t).exercise, null);
+});
+
+test('bending down to pick something up is not sweeping', () => {
+  const a = fullBody();
+  let t = run(a, 0, 1000, 50, tt => { a.body(standing(), A, tt); a.state(tt); });
+  t = run(a, t + 50, t + 1500, 50, tt => { a.body(standing({ 15: P(0.52, 0.7), 16: P(0.49, 0.71) }), A, tt); a.state(tt); });
+  t = run(a, t + 50, t + 1000, 50, tt => { a.body(standing(), A, tt); a.state(tt); });
+  assert.equal(a.state(t).cleaning, null);
+});
+
+test('hand jitter far from the camera (full body) is not wiping', () => {
+  const a = fullBody();
+  const face = { x: 0.66, y: 0.2, s: 0.04 };   // a small face: you stand far away
+  run(a, 0, 4000, 50, t => { a.hands({ right: { x: 0.7 + Math.sin(t / 150) * 0.03, y: 0.5 } }, face, t); a.state(t); });
+  assert.equal(a.state(4000).cleaning, null);
+});
+
+test('switching to upper body clears the exercise label', () => {
+  const a = fullBody();
+  let t = 0;
+  for (let rep = 0; rep < 2; rep++) {
+    t = run(a, t, t + 600, 50, tt => a.body(standing(), A, tt)) + 50;
+    t = run(a, t, t + 600, 50, tt => a.body(squatDown(), A, tt)) + 50;
+  }
+  t = run(a, t, t + 600, 50, tt => a.body(standing(), A, tt));
+  assert.ok(a.state(t).exercise);
+  a.setFull(false);
+  assert.equal(a.state(t + 100).exercise, null);
 });
